@@ -1,0 +1,6 @@
+{
+  "name": "Grand Line Vault",
+  "description": "Mobile-first One Piece TCG collection and deck companion synced live with Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
