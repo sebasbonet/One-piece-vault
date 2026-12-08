@@ -113,11 +113,9 @@ function AppShell() {
   const [cardSheetInitial, setCardSheetInitial] = useState<VaultCardInput>(EMPTY_CARD_INPUT);
   const [editingCard, setEditingCard] = useState<VaultCard | null>(null);
 
-  // Deck create/edit sheet state
+  // New deck creation sheet state (existing decks edit inline in DecksView)
   const [deckSheetOpen, setDeckSheetOpen] = useState(false);
-  const [deckSheetMode, setDeckSheetMode] = useState<'create' | 'edit'>('create');
   const [deckSheetInitial, setDeckSheetInitial] = useState<SavedDeckInput>(EMPTY_DECK_INPUT);
-  const [editingDeck, setEditingDeck] = useState<SavedDeck | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -305,17 +303,33 @@ function AppShell() {
   };
 
   const openCreateDeck = () => {
-    setDeckSheetMode('create');
-    setEditingDeck(null);
     setDeckSheetInitial({ ...EMPTY_DECK_INPUT, cards: [] });
     setDeckSheetOpen(true);
   };
 
-  const openEditDeck = (deck: SavedDeck) => {
-    setDeckSheetMode('edit');
-    setEditingDeck(deck);
-    setDeckSheetInitial({
-      deckName: deck.deckName,
+  const handleCreateDeckSubmit = async (input: SavedDeckInput) => {
+    if (!uid) return;
+    await createDeck(uid, input);
+    showToast(`Created deck "${input.deckName}".`);
+  };
+
+  const handleSaveMetaDeckToFirestore = async (input: SavedDeckInput) => {
+    if (!uid) return;
+    await createDeck(uid, input);
+    showToast(`Saved "${input.deckName}" to your decks.`);
+  };
+
+  const handleUpdateDeckInline = async (deckId: string, input: SavedDeckInput) => {
+    if (!uid) return;
+    await updateDeck(uid, deckId, input);
+  };
+
+  const handleDuplicateDeck = async (deck: SavedDeck): Promise<string | null> => {
+    if (!uid) return null;
+    const baseName = deck.deckName.replace(/\s*\(Copy(?:\s+\d+)?\)$/i, '').trim();
+    const copyName = `${baseName} (Copy)`.slice(0, 120);
+    const newId = await createDeck(uid, {
+      deckName: copyName,
       leaderCode: deck.leaderCode,
       leaderName: deck.leaderName,
       colors: deck.colors,
@@ -328,24 +342,8 @@ function AppShell() {
       strategy: deck.strategy,
       cards: deck.cards,
     });
-    setDeckSheetOpen(true);
-  };
-
-  const handleSaveDeck = async (input: SavedDeckInput) => {
-    if (!uid) return;
-    if (deckSheetMode === 'edit' && editingDeck) {
-      await updateDeck(uid, editingDeck.id, input);
-      showToast(`Saved changes to ${input.deckName}.`);
-    } else {
-      await createDeck(uid, input);
-      showToast(`Created deck "${input.deckName}".`);
-    }
-  };
-
-  const handleSaveMetaDeckToFirestore = async (input: SavedDeckInput) => {
-    if (!uid) return;
-    await createDeck(uid, input);
-    showToast(`Saved "${input.deckName}" to your decks.`);
+    showToast(`Duplicated as "${copyName}".`);
+    return newId;
   };
 
   const handleDeleteDeck = async (deck: SavedDeck) => {
@@ -549,7 +547,9 @@ function AppShell() {
             ownedCards={cards}
             loading={decksLoading}
             onCreateDeck={openCreateDeck}
-            onEditDeck={openEditDeck}
+            onUpdateDeck={handleUpdateDeckInline}
+            onDuplicateDeck={handleDuplicateDeck}
+            onDeleteDeck={handleDeleteDeck}
             onQuickLookupCode={handleQuickLookup}
             onCoachDeck={handleCoachDeck}
           />
@@ -633,15 +633,13 @@ function AppShell() {
         onDelete={handleDeleteCard}
       />
 
-      {/* Deck Create / Edit Sheet */}
+      {/* New Deck Creation Sheet */}
       <DeckFormSheet
         open={deckSheetOpen}
-        mode={deckSheetMode}
+        mode="create"
         initialValue={deckSheetInitial}
-        existingDeck={editingDeck}
         onClose={() => setDeckSheetOpen(false)}
-        onSubmit={handleSaveDeck}
-        onDelete={handleDeleteDeck}
+        onSubmit={handleCreateDeckSubmit}
       />
     </div>
   );

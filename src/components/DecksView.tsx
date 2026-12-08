@@ -1,19 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CircleAlert,
   Copy,
+  CopyPlus,
   Download,
+  Loader2,
   MessageSquareText,
-  Pencil,
+  Minus,
   Plus,
+  Save,
   Search,
+  SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
-import { DECK_TIERS, type SavedDeck, type VaultCard } from '../types';
-import { getOptcgFallbackImageUrl } from '../services/optcgService';
-import { normalizeCardCode } from '../utils/validators';
+import {
+  DECK_TIERS,
+  type DeckCardEntry,
+  type DeckTier,
+  type OptcgLookupCard,
+  type SavedDeck,
+  type SavedDeckInput,
+  type VaultCard,
+} from '../types';
+import { getOptcgFallbackImageUrl, searchOptcgApi } from '../services/optcgService';
+import { normalizeCardCode, validateDeckInput } from '../utils/validators';
 import { CardArtwork } from './CardArtwork';
 
 interface DecksViewProps {
@@ -21,12 +36,15 @@ interface DecksViewProps {
   ownedCards: VaultCard[];
   loading: boolean;
   onCreateDeck: () => void;
-  onEditDeck: (deck: SavedDeck) => void;
+  onUpdateDeck: (deckId: string, input: SavedDeckInput) => Promise<void>;
+  onDuplicateDeck: (deck: SavedDeck) => Promise<string | null>;
+  onDeleteDeck: (deck: SavedDeck) => Promise<void>;
   onQuickLookupCode: (cardCode: string) => void;
   onCoachDeck: (deck: SavedDeck) => void;
 }
 
 interface DeckCardRow {
+  entryIndex: number;
   cardCode: string;
   cardName: string;
   required: number;
@@ -39,15 +57,21 @@ interface DeckCardRow {
   cost?: number;
 }
 
-interface DeckOwnershipReport {
-  leaderOwned: boolean;
-  leaderImageUrl: string | null;
-  leaderDisplayName: string;
-  totalRequired: number;
-  totalOwned: number;
-  totalMissing: number;
-  completionPercent: number;
-  rows: DeckCardRow[];
+function deckToInput(deck: SavedDeck): SavedDeckInput {
+  return {
+    deckName: deck.deckName,
+    leaderCode: deck.leaderCode,
+    leaderName: deck.leaderName,
+    colors: deck.colors,
+    tier: deck.tier,
+    tournament: deck.tournament,
+    placement: deck.placement,
+    formatTag: deck.formatTag,
+    winRatePercent: deck.winRatePercent,
+    metaSharePercent: deck.metaSharePercent,
+    strategy: deck.strategy,
+    cards: deck.cards.map((c) => ({ ...c })),
+  };
 }
 
 export function DecksView({
@@ -55,7 +79,9 @@ export function DecksView({
   ownedCards,
   loading,
   onCreateDeck,
-  onEditDeck,
+  onUpdateDeck,
+  onDuplicateDeck,
+  onDeleteDeck,
   onQuickLookupCode,
   onCoachDeck,
 }: DecksViewProps) {
@@ -65,12 +91,35 @@ export function DecksView({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [previewCard, setPreviewCard] = useState<DeckCardRow | null>(null);
 
+  // Inline dynamic draft state for the currently selected deck
+  const [draft, setDraft] = useState<SavedDeckInput | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedIndicator, setSavedIndicator] = useState(false);
+
+  // Inline panels (no popup needed!)
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [addCardsOpen, setAddCardsOpen] = useState(false);
+  const [addSource, setAddSource] = useState<'optcg' | 'binder' | 'paste'>('optcg');
+  const [cardQuery, setCardQuery] = useState('');
+  const [searchingOptcg, setSearchingOptcg] = useState(false);
+  const [optcgResults, setOptcgResults] = useState<OptcgLookupCard[]>([]);
+  const [pasteText, setPasteText] = useState('');
+
+  // Duplicate & delete controls
+  const [duplicating, setDuplicating] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const debounceTimerRef = useRef<number | null>(null);
+  const loadedDeckIdRef = useRef<string | null>(null);
+
   // Live index of owned copies, names, metadata, and artwork by normalized cardCode
   const ownedIndex = useMemo(() => {
     const qtyMap = new Map<string, number>();
     const metaMap = new Map<
       string,
-      { cardName: string; imageUrl: string | null; color: string; cardType: string; rarity: string }
+      { cardName: string; imageUrl: string | null; color: string; cardType: string; rarity: string; cost: number }
     >();
 
     for (const c of ownedCards) {
@@ -84,71 +133,12 @@ export function DecksView({
           color: c.color || existing?.color || '',
           cardType: c.cardType || existing?.cardType || '',
           rarity: c.rarity || existing?.rarity || '',
+          cost: c.costOrLife ?? existing?.cost ?? 0,
         });
       }
     }
     return { qtyMap, metaMap };
   }, [ownedCards]);
-
-  const computeOwnership = (deck: SavedDeck): DeckOwnershipReport => {
-    const leaderKey = normalizeCardCode(deck.leaderCode);
-    const leaderOwned = (ownedIndex.qtyMap.get(leaderKey) ?? 0) >= 1;
-    const leaderMeta = ownedIndex.metaMap.get(leaderKey);
-    const leaderImageUrl = leaderMeta?.imageUrl ?? getOptcgFallbackImageUrl(leaderKey);
-    const leaderDisplayName =
-      deck.leaderName && deck.leaderName.toUpperCase() !== leaderKey
-        ? deck.leaderName
-        : leaderMeta?.cardName || deck.leaderName || leaderKey;
-
-    let totalRequired = 0;
-    let totalOwned = 0;
-    const rows: DeckCardRow[] = deck.cards.map((entry) => {
-      const code = normalizeCardCode(entry.cardCode);
-      const ownedTotal = ownedIndex.qtyMap.get(code) ?? 0;
-      const ownedCapped = Math.min(entry.quantity, ownedTotal);
-      const missing = Math.max(0, entry.quantity - ownedTotal);
-      const ownedMeta = ownedIndex.metaMap.get(code);
-
-      totalRequired += entry.quantity;
-      totalOwned += ownedCapped;
-
-      const resolvedName =
-        entry.cardName && entry.cardName.trim().toUpperCase() !== code
-          ? entry.cardName
-          : ownedMeta?.cardName || entry.cardName || code;
-
-      const resolvedImage =
-        entry.imageUrl || ownedMeta?.imageUrl || getOptcgFallbackImageUrl(code);
-
-      return {
-        cardCode: code,
-        cardName: resolvedName,
-        required: entry.quantity,
-        owned: ownedTotal,
-        missing,
-        imageUrl: resolvedImage,
-        color: entry.color || ownedMeta?.color || deck.colors,
-        cardType: entry.cardType || ownedMeta?.cardType,
-        rarity: ownedMeta?.rarity,
-        cost: entry.cost,
-      };
-    });
-
-    const totalMissing = Math.max(0, totalRequired - totalOwned);
-    const completionPercent =
-      totalRequired > 0 ? Math.round((totalOwned / totalRequired) * 100) : leaderOwned ? 100 : 0;
-
-    return {
-      leaderOwned,
-      leaderImageUrl,
-      leaderDisplayName,
-      totalRequired,
-      totalOwned,
-      totalMissing,
-      completionPercent,
-      rows,
-    };
-  };
 
   const filteredDecks = useMemo(() => {
     return decks
@@ -170,9 +160,321 @@ export function DecksView({
     return filteredDecks[0];
   }, [filteredDecks, selectedDeckId]);
 
+  // Sync draft when switching decks or when remote Firestore updates arrive while not dirty
+  useEffect(() => {
+    if (!activeDeck) {
+      setDraft(null);
+      setDirty(false);
+      loadedDeckIdRef.current = null;
+      return;
+    }
+    const switched = loadedDeckIdRef.current !== activeDeck.id;
+    if (switched) {
+      if (debounceTimerRef.current) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      loadedDeckIdRef.current = activeDeck.id;
+      setDraft(deckToInput(activeDeck));
+      setDirty(false);
+      setSaveError(null);
+      setConfirmDelete(false);
+      setSavedIndicator(false);
+    } else if (!dirty && !saving) {
+      setDraft(deckToInput(activeDeck));
+    }
+  }, [activeDeck, dirty, saving]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        window.clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const persistDraft = async (deckId: string, nextInput: SavedDeckInput) => {
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const check = validateDeckInput(nextInput);
+    if (!check.valid) {
+      setSaveError(check.errors.join(' '));
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await onUpdateDeck(deckId, check.sanitized);
+      setDirty(false);
+      setSavedIndicator(true);
+      window.setTimeout(() => setSavedIndicator(false), 1800);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Unable to save deck changes.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Schedule a 1.2s debounced Firestore write for smooth dynamic card edits
+  const scheduleAutoSave = (deckId: string, nextInput: SavedDeckInput) => {
+    setDirty(true);
+    setSaveError(null);
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      persistDraft(deckId, nextInput);
+    }, 1200);
+  };
+
+  const updateMetaField = <K extends keyof SavedDeckInput>(key: K, value: SavedDeckInput[K]) => {
+    if (!draft) return;
+    setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setDirty(true);
+    setSaveError(null);
+  };
+
+  const stepCardQuantity = (entryIndex: number, delta: number) => {
+    if (!draft || !activeDeck) return;
+    const nextCards = [...draft.cards];
+    const current = nextCards[entryIndex];
+    if (!current) return;
+
+    const nextQty = current.quantity + delta;
+    if (nextQty < 1) {
+      nextCards.splice(entryIndex, 1);
+    } else {
+      nextCards[entryIndex] = { ...current, quantity: Math.min(50, nextQty) };
+    }
+
+    const nextDraft = { ...draft, cards: nextCards };
+    setDraft(nextDraft);
+    scheduleAutoSave(activeDeck.id, nextDraft);
+  };
+
+  const addOrSetCardInDraft = (card: {
+    cardCode: string;
+    cardName: string;
+    cardType?: string;
+    cost?: number;
+    color?: string;
+    imageUrl?: string | null;
+  }) => {
+    if (!draft || !activeDeck) return;
+    const normalized = normalizeCardCode(card.cardCode);
+
+    if (card.cardType === 'Leader') {
+      const nextDraft: SavedDeckInput = {
+        ...draft,
+        leaderCode: normalized,
+        leaderName: card.cardName.slice(0, 100),
+        colors: (card.color || draft.colors).slice(0, 40),
+      };
+      setDraft(nextDraft);
+      scheduleAutoSave(activeDeck.id, nextDraft);
+      return;
+    }
+
+    const nextCards = [...draft.cards];
+    const existingIdx = nextCards.findIndex(
+      (c) => normalizeCardCode(c.cardCode) === normalized,
+    );
+    if (existingIdx >= 0) {
+      nextCards[existingIdx] = {
+        ...nextCards[existingIdx],
+        quantity: Math.min(50, nextCards[existingIdx].quantity + 1),
+        imageUrl: nextCards[existingIdx].imageUrl || card.imageUrl || null,
+      };
+    } else {
+      if (nextCards.length >= 60) {
+        setSaveError('Maximum of 60 distinct card entries per deck reached.');
+        return;
+      }
+      const newEntry: DeckCardEntry = {
+        cardCode: normalized,
+        cardName: card.cardName.slice(0, 120),
+        quantity: 1,
+        cardType: card.cardType,
+        cost: card.cost,
+        color: card.color,
+        imageUrl: card.imageUrl ?? getOptcgFallbackImageUrl(normalized),
+      };
+      nextCards.push(newEntry);
+    }
+
+    const nextDraft = { ...draft, cards: nextCards };
+    setDraft(nextDraft);
+    scheduleAutoSave(activeDeck.id, nextDraft);
+  };
+
+  const handleSearchOptcgForDeck = async () => {
+    const q = cardQuery.trim();
+    if (!q) return;
+    setSearchingOptcg(true);
+    try {
+      const data = await searchOptcgApi(q);
+      const seen = new Set<string>();
+      const unique: OptcgLookupCard[] = [];
+      for (const item of data.results) {
+        if (!seen.has(item.cardCode)) {
+          seen.add(item.cardCode);
+          unique.push(item);
+        }
+      }
+      setOptcgResults(unique.slice(0, 18));
+    } catch {
+      setOptcgResults([]);
+    } finally {
+      setSearchingOptcg(false);
+    }
+  };
+
+  const handleBulkPasteIntoDeck = () => {
+    if (!draft || !activeDeck) return;
+    const lines = pasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return;
+
+    const parsed: DeckCardEntry[] = [];
+    for (const line of lines) {
+      const m = line.match(/^(\d{1,2})\s*[xX]?\s*([A-Za-z]{1,3}\d{0,2}-?\d{1,3})(?:\s+(.*))?$/);
+      if (!m) continue;
+      const qty = Math.max(1, Math.min(50, parseInt(m[1], 10) || 1));
+      const code = normalizeCardCode(m[2]);
+      const ownedMeta = ownedIndex.metaMap.get(code);
+      const name = (m[3] || ownedMeta?.cardName || code).trim().slice(0, 120);
+      parsed.push({
+        cardCode: code,
+        cardName: name,
+        quantity: qty,
+        cardType: ownedMeta?.cardType,
+        color: ownedMeta?.color,
+        imageUrl: ownedMeta?.imageUrl ?? getOptcgFallbackImageUrl(code),
+      });
+    }
+
+    if (parsed.length === 0) {
+      setSaveError('Could not parse lines. Use formats like "4xOP09-093" or "4 OP09-093 Name".');
+      return;
+    }
+
+    const merged = [...draft.cards];
+    for (const entry of parsed) {
+      const idx = merged.findIndex(
+        (c) => normalizeCardCode(c.cardCode) === normalizeCardCode(entry.cardCode),
+      );
+      if (idx >= 0) {
+        merged[idx] = { ...merged[idx], quantity: entry.quantity };
+      } else if (merged.length < 60) {
+        merged.push(entry);
+      }
+    }
+
+    const nextDraft = { ...draft, cards: merged };
+    setDraft(nextDraft);
+    setPasteText('');
+    scheduleAutoSave(activeDeck.id, nextDraft);
+  };
+
+  const binderPickerResults = useMemo(() => {
+    const q = cardQuery.trim().toLowerCase();
+    const qCompact = q.replace(/[-\s_]/g, '');
+    const seen = new Set<string>();
+    const matches: VaultCard[] = [];
+
+    for (const card of ownedCards) {
+      const code = normalizeCardCode(card.cardCode);
+      if (seen.has(code)) continue;
+      if (q) {
+        const codeLower = code.toLowerCase();
+        const codeCompact = codeLower.replace(/[-\s_]/g, '');
+        const nameLower = card.cardName.toLowerCase();
+        const colorLower = card.color.toLowerCase();
+        if (
+          !codeLower.includes(q) &&
+          !codeCompact.includes(qCompact) &&
+          !nameLower.includes(q) &&
+          !colorLower.includes(q)
+        ) {
+          continue;
+        }
+      }
+      seen.add(code);
+      matches.push(card);
+      if (matches.length >= 24) break;
+    }
+    return matches;
+  }, [ownedCards, cardQuery]);
+
+  const computeDeckStats = (deckSource: SavedDeckInput) => {
+    const leaderKey = normalizeCardCode(deckSource.leaderCode);
+    const leaderOwned = (ownedIndex.qtyMap.get(leaderKey) ?? 0) >= 1;
+    const leaderMeta = ownedIndex.metaMap.get(leaderKey);
+    const leaderImageUrl = leaderMeta?.imageUrl ?? getOptcgFallbackImageUrl(leaderKey);
+    const leaderDisplayName =
+      deckSource.leaderName && deckSource.leaderName.toUpperCase() !== leaderKey
+        ? deckSource.leaderName
+        : leaderMeta?.cardName || deckSource.leaderName || leaderKey;
+
+    let totalRequired = 0;
+    let totalOwned = 0;
+
+    const rows: DeckCardRow[] = deckSource.cards.map((entry, entryIndex) => {
+      const code = normalizeCardCode(entry.cardCode);
+      const ownedTotal = ownedIndex.qtyMap.get(code) ?? 0;
+      const ownedCapped = Math.min(entry.quantity, ownedTotal);
+      const missing = Math.max(0, entry.quantity - ownedTotal);
+      const ownedMeta = ownedIndex.metaMap.get(code);
+
+      totalRequired += entry.quantity;
+      totalOwned += ownedCapped;
+
+      const resolvedName =
+        entry.cardName && entry.cardName.trim().toUpperCase() !== code
+          ? entry.cardName
+          : ownedMeta?.cardName || entry.cardName || code;
+
+      const resolvedImage =
+        entry.imageUrl || ownedMeta?.imageUrl || getOptcgFallbackImageUrl(code);
+
+      return {
+        entryIndex,
+        cardCode: code,
+        cardName: resolvedName,
+        required: entry.quantity,
+        owned: ownedTotal,
+        missing,
+        imageUrl: resolvedImage,
+        color: entry.color || ownedMeta?.color || deckSource.colors,
+        cardType: entry.cardType || ownedMeta?.cardType,
+        rarity: ownedMeta?.rarity,
+        cost: entry.cost ?? ownedMeta?.cost,
+      };
+    });
+
+    const totalMissing = Math.max(0, totalRequired - totalOwned);
+    const completionPercent =
+      totalRequired > 0 ? Math.round((totalOwned / totalRequired) * 100) : leaderOwned ? 100 : 0;
+
+    return {
+      leaderOwned,
+      leaderImageUrl,
+      leaderDisplayName,
+      totalRequired,
+      totalOwned,
+      totalMissing,
+      completionPercent,
+      rows,
+    };
+  };
+
   const activeReport = useMemo(
-    () => (activeDeck ? computeOwnership(activeDeck) : null),
-    [activeDeck, ownedIndex],
+    () => (draft ? computeDeckStats(draft) : null),
+    [draft, ownedIndex],
   );
 
   const visibleRows = useMemo(() => {
@@ -181,6 +483,46 @@ export function DecksView({
     if (cardFilter === 'owned') return activeReport.rows.filter((r) => r.missing === 0);
     return activeReport.rows;
   }, [activeReport, cardFilter]);
+
+  const handleSelectDeck = async (nextId: string) => {
+    if (activeDeck && draft && dirty && activeDeck.id !== nextId) {
+      await persistDraft(activeDeck.id, draft);
+    }
+    setSelectedDeckId(nextId);
+  };
+
+  const handleDuplicate = async () => {
+    if (!activeDeck || !draft || duplicating) return;
+    setDuplicating(true);
+    try {
+      // Duplicate using the current live state so unsaved tweaks aren't lost
+      const deckToClone: SavedDeck = {
+        ...activeDeck,
+        ...draft,
+      };
+      const newId = await onDuplicateDeck(deckToClone);
+      if (newId) {
+        setSelectedDeckId(newId);
+      }
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!activeDeck) return;
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    if (debounceTimerRef.current) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    await onDeleteDeck(activeDeck);
+    setConfirmDelete(false);
+    setSelectedDeckId(null);
+  };
 
   const copyText = async (key: string, text: string) => {
     try {
@@ -201,18 +543,21 @@ export function DecksView({
     }
   };
 
-  const buildOptcgSimText = (deck: SavedDeck): string => {
-    const lines = [`1x${normalizeCardCode(deck.leaderCode)}`];
-    for (const c of deck.cards) {
+  const buildOptcgSimText = (deckSource: SavedDeckInput): string => {
+    const lines = [`1x${normalizeCardCode(deckSource.leaderCode)}`];
+    for (const c of deckSource.cards) {
       lines.push(`${c.quantity}x${normalizeCardCode(c.cardCode)}`);
     }
     return lines.join('\n');
   };
 
-  const buildMissingListText = (deck: SavedDeck, report: DeckOwnershipReport): string => {
+  const buildMissingListText = (
+    deckSource: SavedDeckInput,
+    report: ReturnType<typeof computeDeckStats>,
+  ): string => {
     const lines: string[] = [];
     if (!report.leaderOwned) {
-      lines.push(`1x ${deck.leaderCode} ${report.leaderDisplayName} (Leader)`);
+      lines.push(`1x ${deckSource.leaderCode} ${report.leaderDisplayName} (Leader)`);
     }
     for (const row of report.rows) {
       if (row.missing > 0) {
@@ -222,26 +567,29 @@ export function DecksView({
     return lines.length > 0 ? lines.join('\n') : 'All cards in this deck are already owned!';
   };
 
-  const downloadDeckFile = (deck: SavedDeck, report: DeckOwnershipReport) => {
+  const downloadDeckFile = (
+    deckSource: SavedDeckInput,
+    report: ReturnType<typeof computeDeckStats>,
+  ) => {
     const content = [
-      `# ${deck.deckName}`,
-      `Leader: ${deck.leaderCode} ${report.leaderDisplayName} (${deck.colors})`,
-      `Tier: ${deck.tier} | Format: ${deck.formatTag} | Tournament: ${deck.tournament} (${deck.placement})`,
-      `Win Rate: ${deck.winRatePercent}% | Meta Share: ${deck.metaSharePercent}%`,
+      `# ${deckSource.deckName}`,
+      `Leader: ${deckSource.leaderCode} ${report.leaderDisplayName} (${deckSource.colors})`,
+      `Tier: ${deckSource.tier} | Format: ${deckSource.formatTag} | Tournament: ${deckSource.tournament} (${deckSource.placement})`,
+      `Win Rate: ${deckSource.winRatePercent}% | Meta Share: ${deckSource.metaSharePercent}%`,
       `Ownership: ${report.totalOwned}/${report.totalRequired} copies owned (${report.totalMissing} needed)`,
       '',
       '--- OPTCGSim Format ---',
-      buildOptcgSimText(deck),
+      buildOptcgSimText(deckSource),
       '',
       '--- Missing Cards ---',
-      buildMissingListText(deck, report),
+      buildMissingListText(deckSource, report),
     ].join('\n');
 
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `${deck.leaderCode}_${deck.deckName.replace(/[^a-zA-Z0-9_-]+/g, '_')}.txt`;
+    link.download = `${deckSource.leaderCode}_${deckSource.deckName.replace(/[^a-zA-Z0-9_-]+/g, '_')}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -256,7 +604,8 @@ export function DecksView({
             Saved Decks
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Compare saved decklists against your live collection with instant card previews.
+            Edit card counts live inline with card images, duplicate variants, and compare against
+            your binder.
           </p>
         </div>
 
@@ -330,48 +679,50 @@ export function DecksView({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left column: deck list */}
-          <div className="lg:col-span-5 space-y-3">
+          {/* Left column: saved decks selector list */}
+          <div className="lg:col-span-4 space-y-3">
             {filteredDecks.map((deck) => {
-              const report = computeOwnership(deck);
               const isSelected = activeDeck?.id === deck.id;
+              const statsSource = isSelected && draft ? draft : deckToInput(deck);
+              const report = computeDeckStats(statsSource);
+
               return (
                 <button
                   key={deck.id}
                   type="button"
-                  onClick={() => setSelectedDeckId(deck.id)}
+                  onClick={() => handleSelectDeck(deck.id)}
                   className={`w-full text-left flex gap-3.5 p-3.5 rounded-2xl border transition-colors ${
                     isSelected
                       ? 'bg-white dark:bg-[#131A29] border-[#C81E2B] ring-1 ring-[#C81E2B]/25'
                       : 'bg-white dark:bg-[#131A29] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
-                  <div className="w-16 shrink-0">
+                  <div className="w-14 shrink-0">
                     <CardArtwork
                       imageUrl={report.leaderImageUrl}
-                      cardCode={deck.leaderCode}
+                      cardCode={statsSource.leaderCode}
                       cardName={report.leaderDisplayName}
-                      color={deck.colors}
+                      color={statsSource.colors}
                       rarity="L"
                     />
                   </div>
 
-                  <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="flex-1 min-w-0 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                        Tier {deck.tier} · {deck.formatTag}
+                      <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 truncate">
+                        Tier {statsSource.tier} · {statsSource.formatTag}
                       </span>
-                      <span className="font-mono tabular-nums">
-                        {report.completionPercent}% owned
+                      <span className="font-mono tabular-nums shrink-0">
+                        {report.completionPercent}%
                       </span>
                     </div>
 
                     <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
-                      {deck.deckName}
+                      {statsSource.deckName}
                     </h3>
 
                     <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                      {deck.leaderCode} · {report.leaderDisplayName} · {deck.colors}
+                      {statsSource.leaderCode} · {report.leaderDisplayName}
                     </div>
 
                     <div className="pt-1 space-y-1">
@@ -406,76 +757,367 @@ export function DecksView({
             })}
           </div>
 
-          {/* Right column: active deck breakdown with card thumbnails */}
-          {activeDeck && activeReport && (
-            <section className="lg:col-span-7 bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <div className="p-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
-                <div className="flex items-start justify-between gap-3">
+          {/* Right column: always-editable live deck workspace */}
+          {activeDeck && draft && activeReport && (
+            <section className="lg:col-span-8 bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              {/* Top header + action bar */}
+              <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                      Tier {activeDeck.tier} · {activeDeck.formatTag} · {activeDeck.placement}
+                    <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
+                      <span>
+                        Tier {draft.tier} · {draft.formatTag} · {draft.placement}
+                      </span>
+                      {saving && (
+                        <span className="text-[#C81E2B] inline-flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Saving...
+                        </span>
+                      )}
+                      {!saving && savedIndicator && (
+                        <span className="text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1">
+                          <Check className="w-3 h-3" />
+                          Saved
+                        </span>
+                      )}
                     </div>
                     <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-tight">
-                      {activeDeck.deckName}
+                      {draft.deckName}
                     </h2>
                     <div className="text-xs text-slate-500 dark:text-slate-400">
-                      {activeDeck.tournament}
+                      {draft.tournament} · {activeReport.totalRequired} cards in list
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  {/* Primary deck actions: Duplicate, Coach, Details toggle */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onCoachDeck(activeDeck)}
+                      disabled={duplicating}
+                      onClick={handleDuplicate}
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                    >
+                      <CopyPlus className="w-3.5 h-3.5" />
+                      <span>{duplicating ? 'Duplicating...' : 'Duplicate'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onCoachDeck({ ...activeDeck, ...draft })}
                       className="min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap"
                     >
                       <MessageSquareText className="w-3.5 h-3.5" />
-                      <span>Coach Deck</span>
+                      <span>Coach</span>
                     </button>
+
                     <button
                       type="button"
-                      onClick={() => onEditDeck(activeDeck)}
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap"
+                      onClick={() => setDetailsOpen((v) => !v)}
+                      aria-expanded={detailsOpen}
+                      className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                        detailsOpen
+                          ? 'border-[#C81E2B] bg-[#C81E2B]/5 text-[#C81E2B] dark:bg-[#C81E2B]/15 dark:text-rose-300'
+                          : 'border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                      }`}
                     >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Details</span>
+                      {detailsOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
 
-                {/* Key deck metrics */}
+                {/* Unsaved changes / error banner */}
+                {saveError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200"
+                  >
+                    {saveError}
+                  </div>
+                )}
+
+                {dirty && (
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
+                      Unsaved deck edits ready to sync to Firestore.
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => {
+                          if (debounceTimerRef.current) {
+                            window.clearTimeout(debounceTimerRef.current);
+                            debounceTimerRef.current = null;
+                          }
+                          setDraft(deckToInput(activeDeck));
+                          setDirty(false);
+                          setSaveError(null);
+                        }}
+                        className="min-h-[36px] px-3 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                      >
+                        Revert
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => persistDraft(activeDeck.id, draft)}
+                        className="min-h-[36px] px-3.5 rounded-lg bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{saving ? 'Saving...' : 'Save Now'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Collapsible inline Deck Details editor (no modal needed!) */}
+                {detailsOpen && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Deck Name
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={draft.deckName}
+                          onChange={(e) => updateMetaField('deckName', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Leader Code
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={24}
+                          value={draft.leaderCode}
+                          onChange={(e) => updateMetaField('leaderCode', e.target.value)}
+                          onBlur={() =>
+                            updateMetaField('leaderCode', normalizeCardCode(draft.leaderCode))
+                          }
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Leader Name
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={100}
+                          value={draft.leaderName}
+                          onChange={(e) => updateMetaField('leaderName', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Colors
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={draft.colors}
+                          onChange={(e) => updateMetaField('colors', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Tier
+                        </label>
+                        <select
+                          value={draft.tier}
+                          onChange={(e) => updateMetaField('tier', e.target.value as DeckTier)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        >
+                          {DECK_TIERS.map((tier) => (
+                            <option key={tier} value={tier}>
+                              Tier {tier}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Format Tag
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={40}
+                          value={draft.formatTag}
+                          onChange={(e) => updateMetaField('formatTag', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Placement
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={60}
+                          value={draft.placement}
+                          onChange={(e) => updateMetaField('placement', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Tournament / Source
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={140}
+                          value={draft.tournament}
+                          onChange={(e) => updateMetaField('tournament', e.target.value)}
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Win Rate %
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.1"
+                          value={draft.winRatePercent}
+                          onChange={(e) =>
+                            updateMetaField(
+                              'winRatePercent',
+                              Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                            )
+                          }
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Meta Share %
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.1"
+                          value={draft.metaSharePercent}
+                          onChange={(e) =>
+                            updateMetaField(
+                              'metaSharePercent',
+                              Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                            )
+                          }
+                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums text-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                          Strategy Notes
+                        </label>
+                        <textarea
+                          rows={2}
+                          maxLength={600}
+                          value={draft.strategy}
+                          onChange={(e) => updateMetaField('strategy', e.target.value)}
+                          className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                          confirmDelete
+                            ? 'bg-rose-600 text-white hover:bg-rose-700'
+                            : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
+                        }`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{confirmDelete ? 'Confirm Delete Deck' : 'Delete Deck'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => persistDraft(activeDeck.id, draft)}
+                        className="min-h-[40px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center gap-1.5"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{saving ? 'Saving...' : 'Save Details'}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Key metrics strip */}
                 <div className="grid grid-cols-3 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
                   <div>
                     <div className="text-slate-500 dark:text-slate-400">Win Rate</div>
                     <div className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
-                      {activeDeck.winRatePercent.toFixed(1)}%
+                      {draft.winRatePercent.toFixed(1)}%
                     </div>
                   </div>
                   <div>
                     <div className="text-slate-500 dark:text-slate-400">Meta Share</div>
                     <div className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
-                      {activeDeck.metaSharePercent.toFixed(1)}%
+                      {draft.metaSharePercent.toFixed(1)}%
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-500 dark:text-slate-400">Deck Cards</div>
+                    <div className="text-slate-500 dark:text-slate-400">Owned / Total</div>
                     <div className="font-mono tabular-nums text-base font-semibold text-slate-900 dark:text-white mt-0.5">
                       {activeReport.totalOwned}/{activeReport.totalRequired}
                     </div>
                   </div>
                 </div>
 
-                {activeDeck.strategy && (
+                {draft.strategy && !detailsOpen && (
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed pt-2 border-t border-slate-100 dark:border-slate-800">
-                    {activeDeck.strategy}
+                    {draft.strategy}
                   </p>
                 )}
 
-                {/* Export / Copy action bar */}
+                {/* Export / Copy + Inline Add Cards button */}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => copyText('sim', buildOptcgSimText(activeDeck))}
+                    onClick={() => setAddCardsOpen((v) => !v)}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                      addCardsOpen
+                        ? 'bg-[#C81E2B] text-white'
+                        : 'bg-[#C81E2B]/10 text-[#C81E2B] dark:bg-[#C81E2B]/20 dark:text-rose-300 hover:bg-[#C81E2B]/20'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{addCardsOpen ? 'Close Card Adder' : 'Add Cards'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => copyText('sim', buildOptcgSimText(draft))}
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
                   >
                     {copiedKey === 'sim' ? (
@@ -488,9 +1130,7 @@ export function DecksView({
 
                   <button
                     type="button"
-                    onClick={() =>
-                      copyText('missing', buildMissingListText(activeDeck, activeReport))
-                    }
+                    onClick={() => copyText('missing', buildMissingListText(draft, activeReport))}
                     className="min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
                   >
                     {copiedKey === 'missing' ? (
@@ -503,7 +1143,7 @@ export function DecksView({
 
                   <button
                     type="button"
-                    onClick={() => downloadDeckFile(activeDeck, activeReport)}
+                    onClick={() => downloadDeckFile(draft, activeReport)}
                     className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -512,20 +1152,249 @@ export function DecksView({
                 </div>
               </div>
 
+              {/* Inline Add Cards Drawer (OPTCG Lookup / Your Binder / Paste List — ALL with card images!) */}
+              {addCardsOpen && (
+                <div className="p-4 sm:px-5 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                      {(
+                        [
+                          ['optcg', 'OPTCG Search'],
+                          ['binder', 'From My Binder'],
+                          ['paste', 'Paste List'],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setAddSource(mode)}
+                          className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                            addSource === mode
+                              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {draft.cards.length}/60 unique cards
+                    </span>
+                  </div>
+
+                  {addSource === 'paste' ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={4}
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                        placeholder={'4xOP09-093\n4xEB05-047\n4 OP17-080'}
+                        className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-900 dark:text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleBulkPasteIntoDeck}
+                        className="min-h-[40px] px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold"
+                      >
+                        Add Pasted Cards to Deck
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={cardQuery}
+                            onChange={(e) => setCardQuery(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && addSource === 'optcg') {
+                                e.preventDefault();
+                                handleSearchOptcgForDeck();
+                              }
+                            }}
+                            placeholder={
+                              addSource === 'optcg'
+                                ? 'Search OPTCG by code (OP13-004), set (OP09), or name (Sabo)...'
+                                : 'Filter your binder by code, name, or color...'
+                            }
+                            className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        {addSource === 'optcg' && (
+                          <button
+                            type="button"
+                            disabled={searchingOptcg || !cardQuery.trim()}
+                            onClick={handleSearchOptcgForDeck}
+                            className="min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {searchingOptcg ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              'Search'
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Results with small card thumbnails */}
+                      <div className="max-h-60 overflow-y-auto divide-y divide-slate-200/80 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A29]">
+                        {addSource === 'optcg' ? (
+                          optcgResults.length === 0 ? (
+                            <div className="p-4 text-center text-xs text-slate-500">
+                              {searchingOptcg
+                                ? 'Searching OPTCG catalog...'
+                                : 'Search any card code or name above to add cards with artwork.'}
+                            </div>
+                          ) : (
+                            optcgResults.map((c) => {
+                              const inDeckQty =
+                                draft.cards.find(
+                                  (dc) =>
+                                    normalizeCardCode(dc.cardCode) ===
+                                    normalizeCardCode(c.cardCode),
+                                )?.quantity ?? 0;
+                              return (
+                                <div
+                                  key={`${c.cardCode}-${c.cardImageId}`}
+                                  className="flex items-center justify-between gap-3 px-3 py-2"
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div className="w-9 shrink-0">
+                                      <CardArtwork
+                                        imageUrl={c.imageUrl}
+                                        cardCode={c.cardCode}
+                                        cardName={c.cardName}
+                                        color={c.color}
+                                        rarity={c.rarity}
+                                        className="rounded-md"
+                                      />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
+                                        {c.cardCode}{' '}
+                                        <span className="font-sans font-normal text-slate-500">
+                                          · {c.cardType} · {c.color}
+                                        </span>
+                                      </div>
+                                      <div className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                                        {c.cardName}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      addOrSetCardInDraft({
+                                        cardCode: c.cardCode,
+                                        cardName: c.cardName,
+                                        cardType: c.cardType,
+                                        cost: c.costOrLife,
+                                        color: c.color,
+                                        imageUrl: c.imageUrl,
+                                      })
+                                    }
+                                    className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    {c.cardType === 'Leader'
+                                      ? 'Set Leader'
+                                      : inDeckQty > 0
+                                        ? `+1 (${inDeckQty} in deck)`
+                                        : '+ Add'}
+                                  </button>
+                                </div>
+                              );
+                            })
+                          )
+                        ) : binderPickerResults.length === 0 ? (
+                          <div className="p-4 text-center text-xs text-slate-500">
+                            No matching cards in your binder.
+                          </div>
+                        ) : (
+                          binderPickerResults.map((c) => {
+                            const inDeckQty =
+                              draft.cards.find(
+                                (dc) =>
+                                  normalizeCardCode(dc.cardCode) ===
+                                  normalizeCardCode(c.cardCode),
+                              )?.quantity ?? 0;
+                            return (
+                              <div
+                                key={c.id}
+                                className="flex items-center justify-between gap-3 px-3 py-2"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-9 shrink-0">
+                                    <CardArtwork
+                                      imageUrl={c.imageUrl ?? getOptcgFallbackImageUrl(c.cardCode)}
+                                      cardCode={c.cardCode}
+                                      cardName={c.cardName}
+                                      color={c.color}
+                                      rarity={c.rarity}
+                                      className="rounded-md"
+                                    />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
+                                      {c.cardCode}{' '}
+                                      <span className="font-sans font-normal text-emerald-700 dark:text-emerald-400">
+                                        · Own {c.quantity}x
+                                      </span>
+                                    </div>
+                                    <div className="text-xs text-slate-700 dark:text-slate-300 truncate">
+                                      {c.cardName}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    addOrSetCardInDraft({
+                                      cardCode: c.cardCode,
+                                      cardName: c.cardName,
+                                      cardType: c.cardType,
+                                      cost: c.costOrLife,
+                                      color: c.color,
+                                      imageUrl: c.imageUrl,
+                                    })
+                                  }
+                                  className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold whitespace-nowrap shrink-0"
+                                >
+                                  {c.cardType === 'Leader'
+                                    ? 'Set Leader'
+                                    : inDeckQty > 0
+                                      ? `+1 (${inDeckQty} in deck)`
+                                      : '+ Add'}
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Leader row with small card thumbnail */}
-              <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() =>
                       setPreviewCard({
-                        cardCode: activeDeck.leaderCode,
+                        entryIndex: -1,
+                        cardCode: draft.leaderCode,
                         cardName: activeReport.leaderDisplayName,
                         required: 1,
-                        owned: ownedIndex.qtyMap.get(normalizeCardCode(activeDeck.leaderCode)) ?? 0,
+                        owned: ownedIndex.qtyMap.get(normalizeCardCode(draft.leaderCode)) ?? 0,
                         missing: activeReport.leaderOwned ? 0 : 1,
                         imageUrl: activeReport.leaderImageUrl,
-                        color: activeDeck.colors,
+                        color: draft.colors,
                         cardType: 'Leader',
                         rarity: 'L',
                       })
@@ -535,9 +1404,9 @@ export function DecksView({
                   >
                     <CardArtwork
                       imageUrl={activeReport.leaderImageUrl}
-                      cardCode={activeDeck.leaderCode}
+                      cardCode={draft.leaderCode}
                       cardName={activeReport.leaderDisplayName}
-                      color={activeDeck.colors}
+                      color={draft.colors}
                       rarity="L"
                       className="rounded-lg"
                     />
@@ -545,10 +1414,10 @@ export function DecksView({
 
                   <div className="min-w-0">
                     <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      Leader · {activeDeck.colors}
+                      Leader · {draft.colors}
                     </div>
                     <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      <span className="font-mono mr-2">{activeDeck.leaderCode}</span>
+                      <span className="font-mono mr-2">{draft.leaderCode}</span>
                       {activeReport.leaderDisplayName}
                     </div>
                   </div>
@@ -563,18 +1432,18 @@ export function DecksView({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => onQuickLookupCode(activeDeck.leaderCode)}
+                      onClick={() => onQuickLookupCode(draft.leaderCode)}
                       className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-amber-100 dark:hover:bg-amber-950/70"
                     >
                       <CircleAlert className="w-3.5 h-3.5" />
-                      <span>Need 1 · Lookup</span>
+                      <span>Need 1</span>
                     </button>
                   )}
                 </div>
               </div>
 
               {/* Filter tabs for deck cards */}
-              <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900">
                   {(
                     [
@@ -604,22 +1473,22 @@ export function DecksView({
                   ))}
                 </div>
                 <span className="hidden sm:inline text-[11px] text-slate-400">
-                  Tap any card image to zoom
+                  Adjust counts inline · tap image to zoom
                 </span>
               </div>
 
-              {/* Card rows WITH small card thumbnails */}
+              {/* Always-editable Card rows WITH thumbnails & live -/+ steppers */}
               {visibleRows.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   {cardFilter === 'missing'
                     ? 'You own every card required in this decklist.'
-                    : 'No card entries in this view.'}
+                    : 'No cards in this deck yet. Click "Add Cards" above to build your list.'}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {visibleRows.map((row, idx) => (
+                  {visibleRows.map((row) => (
                     <div
-                      key={`${row.cardCode}-${idx}`}
+                      key={`${row.cardCode}-${row.entryIndex}`}
                       className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-900/30 transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -641,10 +1510,7 @@ export function DecksView({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 text-xs">
-                            <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
-                              {row.required}x
-                            </span>
-                            <span className="font-mono text-slate-600 dark:text-slate-300">
+                            <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
                               {row.cardCode}
                             </span>
                             {row.cardType && (
@@ -654,37 +1520,56 @@ export function DecksView({
                           <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
                             {row.cardName}
                           </div>
+                          <div className="mt-0.5 flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                            {row.missing === 0 ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                Own {row.owned}/{row.required}
+                              </span>
+                            ) : (
+                              <>
+                                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
+                                  <CircleAlert className="w-3.5 h-3.5 shrink-0" />
+                                  Own {row.owned}/{row.required} · Need {row.missing}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onQuickLookupCode(row.cardCode)}
+                                  className="text-[#C81E2B] hover:underline font-sans font-medium"
+                                >
+                                  Lookup
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        {row.missing === 0 ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-mono tabular-nums font-medium text-emerald-700 dark:text-emerald-400">
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>
-                              Own {row.owned}/{row.required}
-                            </span>
-                          </span>
-                        ) : (
-                          <>
-                            <span className="inline-flex items-center gap-1 text-xs font-mono tabular-nums font-medium text-amber-700 dark:text-amber-400">
-                              <CircleAlert className="w-4 h-4 shrink-0" />
-                              <span className="hidden sm:inline">
-                                Own {row.owned}/{row.required} ·{' '}
-                              </span>
-                              <span>Need {row.missing}</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => onQuickLookupCode(row.cardCode)}
-                              aria-label={`Look up ${row.cardCode}`}
-                              title={`Look up ${row.cardCode}`}
-                              className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                            >
-                              <Search className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
+                      {/* Inline dynamic - / qty / + stepper */}
+                      <div className="flex items-center border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-slate-50 dark:bg-slate-900 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => stepCardQuantity(row.entryIndex, -1)}
+                          aria-label={
+                            row.required === 1
+                              ? `Remove ${row.cardName} from deck`
+                              : `Decrease ${row.cardName} quantity in deck`
+                          }
+                          className="min-h-[40px] min-w-[38px] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="min-w-[30px] text-center font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+                          {row.required}x
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => stepCardQuantity(row.entryIndex, 1)}
+                          aria-label={`Increase ${row.cardName} quantity in deck`}
+                          className="min-h-[40px] min-w-[38px] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 active:scale-95 transition-all"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   ))}

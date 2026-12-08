@@ -33,6 +33,11 @@ export async function fetchTournamentMetaDecks(
 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error(
+        'Tournament Meta API endpoint was not found (404). If hosting on Netlify, redeploy with the updated netlify.toml and netlify/functions folder and set GEMINI_API_KEY in Netlify Environment Variables.',
+      );
+    }
     throw new Error(
       typeof body?.error === 'string'
         ? body.error
@@ -224,6 +229,11 @@ export async function sendCoachMessage(params: {
 
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error(
+        'Gemini Coach API endpoint was not found (404). If hosting on Netlify, redeploy with the updated netlify.toml and netlify/functions folder and add GEMINI_API_KEY in Netlify Environment Variables.',
+      );
+    }
     throw new Error(
       typeof body?.error === 'string'
         ? body.error

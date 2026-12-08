@@ -8,8 +8,9 @@ import {
   type SavedDeck,
   type SavedDeckInput,
 } from '../types';
-import { searchOptcgApi } from '../services/optcgService';
+import { getOptcgFallbackImageUrl, searchOptcgApi } from '../services/optcgService';
 import { normalizeCardCode, validateDeckInput } from '../utils/validators';
+import { CardArtwork } from './CardArtwork';
 
 interface DeckFormSheetProps {
   open: boolean;
@@ -508,20 +509,32 @@ export function DeckFormSheet({
             </div>
 
             {lookupResults.length > 0 && (
-              <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/60 dark:bg-slate-900/50">
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl bg-slate-50/60 dark:bg-slate-900/50">
                 {lookupResults.map((c) => (
                   <div
                     key={`${c.cardCode}-${c.cardImageId}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                        {c.cardCode}
-                      </span>{' '}
-                      <span className="text-slate-700 dark:text-slate-300">{c.cardName}</span>
-                      <span className="text-slate-400 ml-1.5">
-                        ({c.cardType} · {c.color})
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CardArtwork
+                        imageUrl={c.imageUrl ?? getOptcgFallbackImageUrl(c.cardCode)}
+                        cardCode={c.cardCode}
+                        cardName={c.cardName}
+                        color={c.color}
+                        rarity={c.rarity}
+                        className="w-9 shrink-0 rounded-md"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-slate-900 dark:text-white truncate">
+                          {c.cardCode}
+                        </div>
+                        <div className="text-slate-700 dark:text-slate-300 truncate">
+                          {c.cardName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {c.cardType} · {c.color}
+                        </div>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -541,14 +554,23 @@ export function DeckFormSheet({
                 {form.cards.map((entry, idx) => (
                   <div
                     key={`${entry.cardCode}-${idx}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-slate-900/40"
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 bg-white dark:bg-slate-900/40"
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
-                        {entry.cardCode}
-                      </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                        {entry.cardName}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <CardArtwork
+                        imageUrl={entry.imageUrl ?? getOptcgFallbackImageUrl(entry.cardCode)}
+                        cardCode={entry.cardCode}
+                        cardName={entry.cardName}
+                        color={entry.color || form.colors}
+                        className="w-9 shrink-0 rounded-md"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
+                          {entry.cardCode}
+                        </div>
+                        <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                          {entry.cardName}
+                        </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">

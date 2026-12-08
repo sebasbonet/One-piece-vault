@@ -1,0 +1,3576 @@
+[
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/db9c564c-b722-4c9b-8a2f-f85ca066b129",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xOP18-027;4xOP18-034;4xOP18-061;3xOP18-072;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;2xOP18-031;2xOP18-038;4xOP09-078;1xEB02-061;4xEB02-035;4xEB02-017;4xOP15-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "EB02-061",
+        "qty": 1
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/22bfc42d-f694-4905-bee5-057ab62191e2",
+    "title": "OP18 Trafalgar Law Decklist",
+    "deckString": "1xOP14-001;3xOP14-009;4xOP17-005;4xEB05-001;4xOP14-013;4xOP18-011;4xOP14-007;4xPRB02-003;4xOP14-002;4xOP17-016;4xOP14-004;4xOP15-009;3xOP14-010;4xOP14-019;",
+    "cards": [
+      {
+        "code": "OP14-001",
+        "qty": 1
+      },
+      {
+        "code": "OP14-009",
+        "qty": 3
+      },
+      {
+        "code": "OP17-005",
+        "qty": 4
+      },
+      {
+        "code": "EB05-001",
+        "qty": 4
+      },
+      {
+        "code": "OP14-013",
+        "qty": 4
+      },
+      {
+        "code": "OP18-011",
+        "qty": 4
+      },
+      {
+        "code": "OP14-007",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-003",
+        "qty": 4
+      },
+      {
+        "code": "OP14-002",
+        "qty": 4
+      },
+      {
+        "code": "OP17-016",
+        "qty": 4
+      },
+      {
+        "code": "OP14-004",
+        "qty": 4
+      },
+      {
+        "code": "OP15-009",
+        "qty": 4
+      },
+      {
+        "code": "OP14-010",
+        "qty": 3
+      },
+      {
+        "code": "OP14-019",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/8bb2c37b-0aeb-422d-9799-602cd97568c6",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;4xOP09-056;4xOP18-053;4xOP18-047;4xST25-004;1xOP17-054;4xOP16-056;4xST25-005;4xOP16-051;4xOP09-048;4xST25-003;4xEB05-021;3xOP09-051;4xOP09-057;2xOP18-059;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "OP18-053",
+        "qty": 4
+      },
+      {
+        "code": "OP18-047",
+        "qty": 4
+      },
+      {
+        "code": "ST25-004",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 1
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "ST25-005",
+        "qty": 4
+      },
+      {
+        "code": "OP16-051",
+        "qty": 4
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "OP09-051",
+        "qty": 3
+      },
+      {
+        "code": "OP09-057",
+        "qty": 4
+      },
+      {
+        "code": "OP18-059",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/west/op18/09320f0c-c598-427a-a892-724d4aa72b17",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP17-048;4xOP17-049;4xOP17-040;4xOP17-118;3xOP17-052;2xOP17-041;4xOP17-054;4xOP17-045;4xOP17-046;2xOP08-051;3xOP17-050;4xOP17-055;4xOP17-056;2xEB05-028;2xOP18-046;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 3
+      },
+      {
+        "code": "OP17-041",
+        "qty": 2
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP08-051",
+        "qty": 2
+      },
+      {
+        "code": "OP17-050",
+        "qty": 3
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "EB05-028",
+        "qty": 2
+      },
+      {
+        "code": "OP18-046",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/6926dc47-c7f5-42d8-879a-17df720c33d7",
+    "title": "OP18 RG Monkey D. Luffy Decklist",
+    "deckString": "1xOP13-001;4xEB02-017;4xOP14-031;4xST31-005;4xST21-003;4xOP01-016;4xOP18-031;4xOP18-118;2xOP15-032;4xOP13-027;2xEB04-002;4xOP18-034;4xEB04-007;2xOP04-016;4xOP05-038;",
+    "cards": [
+      {
+        "code": "OP13-001",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP14-031",
+        "qty": 4
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      },
+      {
+        "code": "ST21-003",
+        "qty": 4
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "OP18-118",
+        "qty": 4
+      },
+      {
+        "code": "OP15-032",
+        "qty": 2
+      },
+      {
+        "code": "OP13-027",
+        "qty": 4
+      },
+      {
+        "code": "EB04-002",
+        "qty": 2
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "OP04-016",
+        "qty": 2
+      },
+      {
+        "code": "OP05-038",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/a75bafe1-e05b-4005-b154-4956d34c95f9",
+    "title": "OP18 BY Spandam Decklist",
+    "deckString": "1xOP18-079;4xOP18-105;4xOP17-109;4xEB05-051;4xOP17-114;4xOP18-100;4xOP18-103;1xOP18-098;4xOP18-099;1xOP18-104;1xOP18-106;1xOP18-111;1xOP18-112;4xOP16-119;4xOP18-113;3xOP17-112;2xOP18-117;4xOP18-116;",
+    "cards": [
+      {
+        "code": "OP18-079",
+        "qty": 1
+      },
+      {
+        "code": "OP18-105",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "EB05-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP18-100",
+        "qty": 4
+      },
+      {
+        "code": "OP18-103",
+        "qty": 4
+      },
+      {
+        "code": "OP18-098",
+        "qty": 1
+      },
+      {
+        "code": "OP18-099",
+        "qty": 4
+      },
+      {
+        "code": "OP18-104",
+        "qty": 1
+      },
+      {
+        "code": "OP18-106",
+        "qty": 1
+      },
+      {
+        "code": "OP18-111",
+        "qty": 1
+      },
+      {
+        "code": "OP18-112",
+        "qty": 1
+      },
+      {
+        "code": "OP16-119",
+        "qty": 4
+      },
+      {
+        "code": "OP18-113",
+        "qty": 4
+      },
+      {
+        "code": "OP17-112",
+        "qty": 3
+      },
+      {
+        "code": "OP18-117",
+        "qty": 2
+      },
+      {
+        "code": "OP18-116",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/b33be1db-c711-432d-bd36-900b8c5a8d6e",
+    "title": "OP18 RG Monkey D. Luffy Decklist",
+    "deckString": "1xOP13-001;4xOP01-016;4xEB02-017;4xOP13-027;2xOP15-032;2xST21-003;4xEB04-007;4xOP14-022;4xEB04-002;4xOP05-038;2xST31-004;1xOP04-016;4xST31-005;3xOP13-118;4xOP18-031;2xOP13-040;2xOP15-035;",
+    "cards": [
+      {
+        "code": "OP13-001",
+        "qty": 1
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP13-027",
+        "qty": 4
+      },
+      {
+        "code": "OP15-032",
+        "qty": 2
+      },
+      {
+        "code": "ST21-003",
+        "qty": 2
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "OP14-022",
+        "qty": 4
+      },
+      {
+        "code": "EB04-002",
+        "qty": 4
+      },
+      {
+        "code": "OP05-038",
+        "qty": 4
+      },
+      {
+        "code": "ST31-004",
+        "qty": 2
+      },
+      {
+        "code": "OP04-016",
+        "qty": 1
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      },
+      {
+        "code": "OP13-118",
+        "qty": 3
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "OP13-040",
+        "qty": 2
+      },
+      {
+        "code": "OP15-035",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/b3a28544-01ee-4c4e-9c16-45570f6efb9f",
+    "title": "OP18 Trafalgar Law Decklist",
+    "deckString": "1xOP14-001;4xOP14-013;4xOP14-019;4xOP14-004;4xOP14-002;4xPRB02-003;4xEB05-001;1xOP14-015;2xOP09-009;4xOP17-005;4xOP15-009;2xOP14-011;2xOP13-007;2xOP17-016;4xOP14-007;4xEB04-007;1xOP14-016;",
+    "cards": [
+      {
+        "code": "OP14-001",
+        "qty": 1
+      },
+      {
+        "code": "OP14-013",
+        "qty": 4
+      },
+      {
+        "code": "OP14-019",
+        "qty": 4
+      },
+      {
+        "code": "OP14-004",
+        "qty": 4
+      },
+      {
+        "code": "OP14-002",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-001",
+        "qty": 4
+      },
+      {
+        "code": "OP14-015",
+        "qty": 1
+      },
+      {
+        "code": "OP09-009",
+        "qty": 2
+      },
+      {
+        "code": "OP17-005",
+        "qty": 4
+      },
+      {
+        "code": "OP15-009",
+        "qty": 4
+      },
+      {
+        "code": "OP14-011",
+        "qty": 2
+      },
+      {
+        "code": "OP13-007",
+        "qty": 2
+      },
+      {
+        "code": "OP17-016",
+        "qty": 2
+      },
+      {
+        "code": "OP14-007",
+        "qty": 4
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "OP14-016",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/9847c514-9f36-4a64-adee-3950a409218d",
+    "title": "OP18 PB Saint Gunko Decklist",
+    "deckString": "1xOP18-060;4xOP18-084;4xOP18-085;4xOP18-097;4xOP18-083;4xOP18-064;4xOP18-088;4xOP18-119;4xOP18-065;1xOP13-089;1xOP13-091;4xOP18-096;4xOP18-095;2xOP13-096;6xOP18-093;",
+    "cards": [
+      {
+        "code": "OP18-060",
+        "qty": 1
+      },
+      {
+        "code": "OP18-084",
+        "qty": 4
+      },
+      {
+        "code": "OP18-085",
+        "qty": 4
+      },
+      {
+        "code": "OP18-097",
+        "qty": 4
+      },
+      {
+        "code": "OP18-083",
+        "qty": 4
+      },
+      {
+        "code": "OP18-064",
+        "qty": 4
+      },
+      {
+        "code": "OP18-088",
+        "qty": 4
+      },
+      {
+        "code": "OP18-119",
+        "qty": 4
+      },
+      {
+        "code": "OP18-065",
+        "qty": 4
+      },
+      {
+        "code": "OP13-089",
+        "qty": 1
+      },
+      {
+        "code": "OP13-091",
+        "qty": 1
+      },
+      {
+        "code": "OP18-096",
+        "qty": 4
+      },
+      {
+        "code": "OP18-095",
+        "qty": 4
+      },
+      {
+        "code": "OP13-096",
+        "qty": 2
+      },
+      {
+        "code": "OP18-093",
+        "qty": 6
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/24da49fa-235f-48f3-aa36-a7f0421ba04e",
+    "title": "OP18 BY Spandam Decklist",
+    "deckString": "1xOP18-079;4xOP17-112;2xOP16-119;4xOP18-113;4xOP18-099;4xOP18-100;4xOP17-114;4xOP18-103;4xOP18-109;4xOP17-109;3xEB05-051;2xOP17-107;4xOP18-105;4xOP18-116;2xEB01-059;1xST13-017;",
+    "cards": [
+      {
+        "code": "OP18-079",
+        "qty": 1
+      },
+      {
+        "code": "OP17-112",
+        "qty": 4
+      },
+      {
+        "code": "OP16-119",
+        "qty": 2
+      },
+      {
+        "code": "OP18-113",
+        "qty": 4
+      },
+      {
+        "code": "OP18-099",
+        "qty": 4
+      },
+      {
+        "code": "OP18-100",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP18-103",
+        "qty": 4
+      },
+      {
+        "code": "OP18-109",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "EB05-051",
+        "qty": 3
+      },
+      {
+        "code": "OP17-107",
+        "qty": 2
+      },
+      {
+        "code": "OP18-105",
+        "qty": 4
+      },
+      {
+        "code": "OP18-116",
+        "qty": 4
+      },
+      {
+        "code": "EB01-059",
+        "qty": 2
+      },
+      {
+        "code": "ST13-017",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/6254cfe4-333a-46ac-9a2a-5b76d61134da",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xPRB02-005;2xOP18-031;4xOP18-027;3xEB02-035;3xOP18-072;4xOP18-034;4xOP15-078;2xOP18-038;4xOP09-078;4xOP18-075;4xOP18-076;3xOP18-078;3xOP18-077;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 2
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "EB02-035",
+        "qty": 3
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/b830f8d2-c0ee-4159-9fc7-bb52a8e1eaac",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xOP18-031;3xPRB02-005;4xOP18-027;3xOP18-072;4xOP18-034;3xEB02-035;4xOP15-078;2xOP18-038;3xOP18-078;4xOP18-076;4xOP18-075;3xOP09-078;3xOP18-077;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 3
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "EB02-035",
+        "qty": 3
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/59123b45-db70-4808-9369-a4d635d78a38",
+    "title": "OP18 RP Monkey D. Luffy Decklist",
+    "deckString": "1xST10-002;3xEB04-002;4xEB05-033;4xOP01-016;4xST31-005;4xOP09-078;4xOP15-078;4xST21-003;4xOP05-067;4xOP17-074;4xEB01-061;4xEB04-007;3xOP09-119;4xOP05-119;",
+    "cards": [
+      {
+        "code": "ST10-002",
+        "qty": 1
+      },
+      {
+        "code": "EB04-002",
+        "qty": 3
+      },
+      {
+        "code": "EB05-033",
+        "qty": 4
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "ST21-003",
+        "qty": 4
+      },
+      {
+        "code": "OP05-067",
+        "qty": 4
+      },
+      {
+        "code": "OP17-074",
+        "qty": 4
+      },
+      {
+        "code": "EB01-061",
+        "qty": 4
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "OP09-119",
+        "qty": 3
+      },
+      {
+        "code": "OP05-119",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/3d76d402-184d-4e7e-bca3-3b075321a8ce",
+    "title": "OP18 BY Spandam Decklist",
+    "deckString": "1xOP18-079;4xOP17-112;2xOP16-119;4xOP18-113;4xOP18-099;4xOP17-114;4xOP18-100;4xOP18-103;4xOP18-109;4xOP17-109;3xEB05-051;2xOP17-107;4xOP18-105;4xOP18-116;1xST13-017;2xEB01-059;",
+    "cards": [
+      {
+        "code": "OP18-079",
+        "qty": 1
+      },
+      {
+        "code": "OP17-112",
+        "qty": 4
+      },
+      {
+        "code": "OP16-119",
+        "qty": 2
+      },
+      {
+        "code": "OP18-113",
+        "qty": 4
+      },
+      {
+        "code": "OP18-099",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP18-100",
+        "qty": 4
+      },
+      {
+        "code": "OP18-103",
+        "qty": 4
+      },
+      {
+        "code": "OP18-109",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "EB05-051",
+        "qty": 3
+      },
+      {
+        "code": "OP17-107",
+        "qty": 2
+      },
+      {
+        "code": "OP18-105",
+        "qty": 4
+      },
+      {
+        "code": "OP18-116",
+        "qty": 4
+      },
+      {
+        "code": "ST13-017",
+        "qty": 1
+      },
+      {
+        "code": "EB01-059",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/49dc4242-a153-4826-8407-831b8ff4f37b",
+    "title": "OP18 UY Boa Hancock Decklist",
+    "deckString": "1xOP14-041;1xOP06-106;4xOP17-109;4xOP14-114;4xOP15-113;2xEB05-028;4xOP16-113;4xEB04-058;2xOP11-054;4xOP14-107;4xOP14-105;2xOP14-108;4xOP14-104;2xOP16-119;4xOP14-112;2xOP06-115;1xOP14-118;1xOP07-057;1xOP06-058;",
+    "cards": [
+      {
+        "code": "OP14-041",
+        "qty": 1
+      },
+      {
+        "code": "OP06-106",
+        "qty": 1
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "OP14-114",
+        "qty": 4
+      },
+      {
+        "code": "OP15-113",
+        "qty": 4
+      },
+      {
+        "code": "EB05-028",
+        "qty": 2
+      },
+      {
+        "code": "OP16-113",
+        "qty": 4
+      },
+      {
+        "code": "EB04-058",
+        "qty": 4
+      },
+      {
+        "code": "OP11-054",
+        "qty": 2
+      },
+      {
+        "code": "OP14-107",
+        "qty": 4
+      },
+      {
+        "code": "OP14-105",
+        "qty": 4
+      },
+      {
+        "code": "OP14-108",
+        "qty": 2
+      },
+      {
+        "code": "OP14-104",
+        "qty": 4
+      },
+      {
+        "code": "OP16-119",
+        "qty": 2
+      },
+      {
+        "code": "OP14-112",
+        "qty": 4
+      },
+      {
+        "code": "OP06-115",
+        "qty": 2
+      },
+      {
+        "code": "OP14-118",
+        "qty": 1
+      },
+      {
+        "code": "OP07-057",
+        "qty": 1
+      },
+      {
+        "code": "OP06-058",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/e60ac189-03c4-45bf-866c-e63be7fc1054",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xPRB02-005;3xEB02-035;4xOP18-072;4xOP18-027;4xOP18-034;2xOP18-038;3xOP09-078;4xOP15-078;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;1xOP15-032;1xEB02-061;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 2
+      },
+      {
+        "code": "EB02-035",
+        "qty": 3
+      },
+      {
+        "code": "OP18-072",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP09-078",
+        "qty": 3
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "OP15-032",
+        "qty": 1
+      },
+      {
+        "code": "EB02-061",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/0bb3ed20-8fd5-443c-b798-dbf7239d647a",
+    "title": "OP18 RG Monkey D. Luffy Decklist",
+    "deckString": "1xOP13-001;2xEB04-002;4xOP01-016;4xEB02-017;2xOP14-022;4xOP18-031;4xOP13-027;2xOP18-027;3xOP15-032;3xOP18-034;3xEB04-007;1xST31-004;4xOP18-118;2xOP12-037;4xST31-005;4xOP05-038;4xOP18-026;",
+    "cards": [
+      {
+        "code": "OP13-001",
+        "qty": 1
+      },
+      {
+        "code": "EB04-002",
+        "qty": 2
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP14-022",
+        "qty": 2
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "OP13-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 2
+      },
+      {
+        "code": "OP15-032",
+        "qty": 3
+      },
+      {
+        "code": "OP18-034",
+        "qty": 3
+      },
+      {
+        "code": "EB04-007",
+        "qty": 3
+      },
+      {
+        "code": "ST31-004",
+        "qty": 1
+      },
+      {
+        "code": "OP18-118",
+        "qty": 4
+      },
+      {
+        "code": "OP12-037",
+        "qty": 2
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      },
+      {
+        "code": "OP05-038",
+        "qty": 4
+      },
+      {
+        "code": "OP18-026",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/d1d79f2a-9d7c-432b-b61c-851d2fa68c0d",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;4xOP09-056;4xOP18-053;3xOP18-047;4xST25-002;2xOP16-058;4xOP10-045;3xST25-005;4xOP16-056;4xOP09-048;4xST25-003;4xEB05-021;3xOP09-051;3xOP18-059;4xOP09-057;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "OP18-053",
+        "qty": 4
+      },
+      {
+        "code": "OP18-047",
+        "qty": 3
+      },
+      {
+        "code": "ST25-002",
+        "qty": 4
+      },
+      {
+        "code": "OP16-058",
+        "qty": 2
+      },
+      {
+        "code": "OP10-045",
+        "qty": 4
+      },
+      {
+        "code": "ST25-005",
+        "qty": 3
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "OP09-051",
+        "qty": 3
+      },
+      {
+        "code": "OP18-059",
+        "qty": 3
+      },
+      {
+        "code": "OP09-057",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/8373023b-eb08-4c4d-ae5e-a637a7e2d104",
+    "title": "OP18 RP Sugar Decklist",
+    "deckString": "1xOP10-003;3xOP09-004;4xOP10-071;4xOP10-072;1xOP18-071;4xOP10-018;4xEB05-004;4xEB05-034;4xOP14-078;4xOP07-076;4xOP10-065;3xOP10-078;4xEB05-040;4xOP15-078;1xOP12-018;2xOP14-074;",
+    "cards": [
+      {
+        "code": "OP10-003",
+        "qty": 1
+      },
+      {
+        "code": "OP09-004",
+        "qty": 3
+      },
+      {
+        "code": "OP10-071",
+        "qty": 4
+      },
+      {
+        "code": "OP10-072",
+        "qty": 4
+      },
+      {
+        "code": "OP18-071",
+        "qty": 1
+      },
+      {
+        "code": "OP10-018",
+        "qty": 4
+      },
+      {
+        "code": "EB05-004",
+        "qty": 4
+      },
+      {
+        "code": "EB05-034",
+        "qty": 4
+      },
+      {
+        "code": "OP14-078",
+        "qty": 4
+      },
+      {
+        "code": "OP07-076",
+        "qty": 4
+      },
+      {
+        "code": "OP10-065",
+        "qty": 4
+      },
+      {
+        "code": "OP10-078",
+        "qty": 3
+      },
+      {
+        "code": "EB05-040",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP12-018",
+        "qty": 1
+      },
+      {
+        "code": "OP14-074",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/d2e35e12-a5ca-435b-adf9-775640bf249a",
+    "title": "OP18 RP Monkey D. Luffy Decklist",
+    "deckString": "1xST10-002;4xOP05-119;2xOP09-119;2xP-107;4xEB04-007;4xEB01-061;2xOP05-067;4xOP17-074;4xST18-001;4xOP13-016;4xOP01-016;4xEB05-033;4xST31-005;4xOP09-078;4xOP15-078;",
+    "cards": [
+      {
+        "code": "ST10-002",
+        "qty": 1
+      },
+      {
+        "code": "OP05-119",
+        "qty": 4
+      },
+      {
+        "code": "OP09-119",
+        "qty": 2
+      },
+      {
+        "code": "P-107",
+        "qty": 2
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "EB01-061",
+        "qty": 4
+      },
+      {
+        "code": "OP05-067",
+        "qty": 2
+      },
+      {
+        "code": "OP17-074",
+        "qty": 4
+      },
+      {
+        "code": "ST18-001",
+        "qty": 4
+      },
+      {
+        "code": "OP13-016",
+        "qty": 4
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "EB05-033",
+        "qty": 4
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/830a0073-3eef-4181-94a2-a4b5c381e6a7",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP17-055;4xOP17-056;4xOP08-051;4xOP17-045;4xOP17-052;4xOP17-054;4xOP17-042;2xOP17-044;4xOP17-049;4xOP17-046;4xOP17-040;4xOP17-048;4xOP17-118;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-042",
+        "qty": 4
+      },
+      {
+        "code": "OP17-044",
+        "qty": 2
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/e4ab001b-8f06-4cf2-9aea-2c4326ac6f7e",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP08-051;4xOP17-045;4xOP17-054;4xOP17-052;4xOP17-044;4xOP17-046;4xOP17-049;4xOP17-040;4xOP17-048;4xOP17-118;4xOP17-055;4xOP17-056;1xOP17-041;1xEB05-028;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-044",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "OP17-041",
+        "qty": 1
+      },
+      {
+        "code": "EB05-028",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/cb048145-51c7-41ce-b8aa-73c01570ecf2",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP08-051;4xOP17-045;4xOP17-054;4xOP17-052;1xOP17-044;4xOP17-046;4xOP17-049;4xOP17-040;4xOP17-048;4xOP17-118;4xOP17-055;4xOP17-056;2xOP17-050;1xOP14-049;2xOP17-042;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-044",
+        "qty": 1
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "OP17-050",
+        "qty": 2
+      },
+      {
+        "code": "OP14-049",
+        "qty": 1
+      },
+      {
+        "code": "OP17-042",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/120b08d9-15a9-4e9c-854b-c80469251dd9",
+    "title": "OP18 RB Sabo Decklist",
+    "deckString": "1xOP13-004;3xOP17-093;3xOP17-119;4xOP17-087;4xOP17-095;4xOP17-080;4xOP17-082;3xOP18-092;1xOP17-083;4xOP17-089;4xEB05-047;1xOP17-081;2xOP17-084;2xOP17-086;2xEB05-046;2xST01-011;2xOP15-088;4xEB05-009;1xOP04-016;",
+    "cards": [
+      {
+        "code": "OP13-004",
+        "qty": 1
+      },
+      {
+        "code": "OP17-093",
+        "qty": 3
+      },
+      {
+        "code": "OP17-119",
+        "qty": 3
+      },
+      {
+        "code": "OP17-087",
+        "qty": 4
+      },
+      {
+        "code": "OP17-095",
+        "qty": 4
+      },
+      {
+        "code": "OP17-080",
+        "qty": 4
+      },
+      {
+        "code": "OP17-082",
+        "qty": 4
+      },
+      {
+        "code": "OP18-092",
+        "qty": 3
+      },
+      {
+        "code": "OP17-083",
+        "qty": 1
+      },
+      {
+        "code": "OP17-089",
+        "qty": 4
+      },
+      {
+        "code": "EB05-047",
+        "qty": 4
+      },
+      {
+        "code": "OP17-081",
+        "qty": 1
+      },
+      {
+        "code": "OP17-084",
+        "qty": 2
+      },
+      {
+        "code": "OP17-086",
+        "qty": 2
+      },
+      {
+        "code": "EB05-046",
+        "qty": 2
+      },
+      {
+        "code": "ST01-011",
+        "qty": 2
+      },
+      {
+        "code": "OP15-088",
+        "qty": 2
+      },
+      {
+        "code": "EB05-009",
+        "qty": 4
+      },
+      {
+        "code": "OP04-016",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/f0262b4a-7a83-4d19-bbaf-fd376f7aa1ae",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP17-118;4xOP17-048;4xOP17-040;4xOP17-049;2xOP17-044;4xOP17-042;4xOP17-046;4xOP17-054;4xOP17-052;4xOP17-045;4xOP08-051;4xOP17-055;4xOP17-056;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-044",
+        "qty": 2
+      },
+      {
+        "code": "OP17-042",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/bf931c7b-3d3f-4680-9086-f4b9a1b249ca",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP08-051;4xOP17-045;4xOP17-052;4xOP17-054;1xEB05-028;2xOP17-042;3xOP17-044;4xOP17-046;4xOP17-049;4xOP17-040;4xOP17-048;4xOP17-118;4xOP17-055;4xOP17-056;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "EB05-028",
+        "qty": 1
+      },
+      {
+        "code": "OP17-042",
+        "qty": 2
+      },
+      {
+        "code": "OP17-044",
+        "qty": 3
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/9c1ce5ff-977c-4bf4-bbcb-5a08627f1dc5",
+    "title": "OP18 Enel Decklist",
+    "deckString": "1xOP15-058;4xOP15-118;1xOP15-060;1xOP10-067;1xOP12-063;2xST10-010;1xOP09-072;4xOP15-061;4xOP12-071;4xOP15-066;4xOP15-067;4xOP15-074;4xOP15-076;4xOP15-077;4xOP15-078;4xOP15-075;1xOP13-076;3xOP05-077;",
+    "cards": [
+      {
+        "code": "OP15-058",
+        "qty": 1
+      },
+      {
+        "code": "OP15-118",
+        "qty": 4
+      },
+      {
+        "code": "OP15-060",
+        "qty": 1
+      },
+      {
+        "code": "OP10-067",
+        "qty": 1
+      },
+      {
+        "code": "OP12-063",
+        "qty": 1
+      },
+      {
+        "code": "ST10-010",
+        "qty": 2
+      },
+      {
+        "code": "OP09-072",
+        "qty": 1
+      },
+      {
+        "code": "OP15-061",
+        "qty": 4
+      },
+      {
+        "code": "OP12-071",
+        "qty": 4
+      },
+      {
+        "code": "OP15-066",
+        "qty": 4
+      },
+      {
+        "code": "OP15-067",
+        "qty": 4
+      },
+      {
+        "code": "OP15-074",
+        "qty": 4
+      },
+      {
+        "code": "OP15-076",
+        "qty": 4
+      },
+      {
+        "code": "OP15-077",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP15-075",
+        "qty": 4
+      },
+      {
+        "code": "OP13-076",
+        "qty": 1
+      },
+      {
+        "code": "OP05-077",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/fd9bd19a-fb2e-40b3-a315-8091a51e0cfb",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP17-055;4xOP17-056;4xOP17-118;4xOP17-048;4xOP17-040;4xOP17-049;4xOP17-046;1xOP17-044;3xOP17-042;4xOP17-054;4xOP17-052;4xOP17-045;3xOP08-051;2xOP17-050;1xOP16-056;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-044",
+        "qty": 1
+      },
+      {
+        "code": "OP17-042",
+        "qty": 3
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      },
+      {
+        "code": "OP08-051",
+        "qty": 3
+      },
+      {
+        "code": "OP17-050",
+        "qty": 2
+      },
+      {
+        "code": "OP16-056",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/860f813a-0560-4f1e-8110-fb77678ace54",
+    "title": "OP18 RG Luffy & Ace Decklist",
+    "deckString": "1xST30-001;4xOP01-016;4xEB02-017;4xOP12-015;4xST21-014;1xPRB02-005;4xST31-001;4xOP12-018;2xOP12-037;3xOP17-017;4xOP18-038;1xEB02-021;2xST21-017;4xOP18-031;3xST30-012;2xOP04-016;4xST31-005;",
+    "cards": [
+      {
+        "code": "ST30-001",
+        "qty": 1
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP12-015",
+        "qty": 4
+      },
+      {
+        "code": "ST21-014",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 1
+      },
+      {
+        "code": "ST31-001",
+        "qty": 4
+      },
+      {
+        "code": "OP12-018",
+        "qty": 4
+      },
+      {
+        "code": "OP12-037",
+        "qty": 2
+      },
+      {
+        "code": "OP17-017",
+        "qty": 3
+      },
+      {
+        "code": "OP18-038",
+        "qty": 4
+      },
+      {
+        "code": "EB02-021",
+        "qty": 1
+      },
+      {
+        "code": "ST21-017",
+        "qty": 2
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "ST30-012",
+        "qty": 3
+      },
+      {
+        "code": "OP04-016",
+        "qty": 2
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/84b16eeb-b307-404c-a69f-6cc9cc8a746b",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;4xEB02-035;4xOP18-027;4xOP18-072;3xOP18-077;3xOP18-078;1xPRB02-005;1xEB02-061;2xOP18-038;4xOP18-034;4xOP15-078;4xOP09-078;4xOP18-076;4xOP18-075;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 1
+      },
+      {
+        "code": "EB02-061",
+        "qty": 1
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/west/op18/d6981258-86a6-40be-b407-7b55deba6d8c",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;4xOP09-056;2xPRB02-009;2xEB05-028;2xOP09-046;2xOP06-058;3xST25-005;3xST25-002;4xST25-001;2xOP12-049;4xOP09-051;2xOP18-047;2xOP09-045;4xOP16-056;4xST25-003;4xEB05-021;2xP-084;4xOP09-048;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-009",
+        "qty": 2
+      },
+      {
+        "code": "EB05-028",
+        "qty": 2
+      },
+      {
+        "code": "OP09-046",
+        "qty": 2
+      },
+      {
+        "code": "OP06-058",
+        "qty": 2
+      },
+      {
+        "code": "ST25-005",
+        "qty": 3
+      },
+      {
+        "code": "ST25-002",
+        "qty": 3
+      },
+      {
+        "code": "ST25-001",
+        "qty": 4
+      },
+      {
+        "code": "OP12-049",
+        "qty": 2
+      },
+      {
+        "code": "OP09-051",
+        "qty": 4
+      },
+      {
+        "code": "OP18-047",
+        "qty": 2
+      },
+      {
+        "code": "OP09-045",
+        "qty": 2
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "P-084",
+        "qty": 2
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/7e7ba2f0-ba54-43bc-8f5a-d2bdc2ea7564",
+    "title": "OP18 PB Saint Gunko Decklist",
+    "deckString": "1xOP18-060;4xOP18-084;4xOP18-085;4xOP18-083;4xOP18-064;4xOP18-088;4xOP18-119;4xOP18-093;1xST34-004;2xOP18-065;4xOP18-095;4xOP13-096;4xOP18-096;2xOP07-076;4xOP18-097;1xOP13-089;",
+    "cards": [
+      {
+        "code": "OP18-060",
+        "qty": 1
+      },
+      {
+        "code": "OP18-084",
+        "qty": 4
+      },
+      {
+        "code": "OP18-085",
+        "qty": 4
+      },
+      {
+        "code": "OP18-083",
+        "qty": 4
+      },
+      {
+        "code": "OP18-064",
+        "qty": 4
+      },
+      {
+        "code": "OP18-088",
+        "qty": 4
+      },
+      {
+        "code": "OP18-119",
+        "qty": 4
+      },
+      {
+        "code": "OP18-093",
+        "qty": 4
+      },
+      {
+        "code": "ST34-004",
+        "qty": 1
+      },
+      {
+        "code": "OP18-065",
+        "qty": 2
+      },
+      {
+        "code": "OP18-095",
+        "qty": 4
+      },
+      {
+        "code": "OP13-096",
+        "qty": 4
+      },
+      {
+        "code": "OP18-096",
+        "qty": 4
+      },
+      {
+        "code": "OP07-076",
+        "qty": 2
+      },
+      {
+        "code": "OP18-097",
+        "qty": 4
+      },
+      {
+        "code": "OP13-089",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/e4218b2b-8287-41ce-acfd-b54f2263b857",
+    "title": "OP18 BY Spandam Decklist",
+    "deckString": "1xOP18-079;4xOP18-105;4xOP17-109;4xEB05-051;4xOP17-114;4xOP18-100;4xOP18-103;1xOP18-098;4xOP18-099;1xOP18-104;1xOP18-106;1xOP18-111;1xOP18-112;4xOP16-119;4xOP18-113;3xOP17-112;4xOP18-116;2xOP18-117;",
+    "cards": [
+      {
+        "code": "OP18-079",
+        "qty": 1
+      },
+      {
+        "code": "OP18-105",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "EB05-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP18-100",
+        "qty": 4
+      },
+      {
+        "code": "OP18-103",
+        "qty": 4
+      },
+      {
+        "code": "OP18-098",
+        "qty": 1
+      },
+      {
+        "code": "OP18-099",
+        "qty": 4
+      },
+      {
+        "code": "OP18-104",
+        "qty": 1
+      },
+      {
+        "code": "OP18-106",
+        "qty": 1
+      },
+      {
+        "code": "OP18-111",
+        "qty": 1
+      },
+      {
+        "code": "OP18-112",
+        "qty": 1
+      },
+      {
+        "code": "OP16-119",
+        "qty": 4
+      },
+      {
+        "code": "OP18-113",
+        "qty": 4
+      },
+      {
+        "code": "OP17-112",
+        "qty": 3
+      },
+      {
+        "code": "OP18-116",
+        "qty": 4
+      },
+      {
+        "code": "OP18-117",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/34177228-36a7-4ef7-93d7-9b692dfebc65",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xOP18-031;3xEB02-061;4xOP18-027;2xOP18-072;3xEB02-035;4xOP18-034;4xOP15-078;4xOP09-078;2xOP18-038;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "EB02-061",
+        "qty": 3
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 2
+      },
+      {
+        "code": "EB02-035",
+        "qty": 3
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/0a57c0f0-5a33-4f1d-b908-6dd8c08ae6ea",
+    "title": "OP18 Trafalgar Law Decklist",
+    "deckString": "1xOP14-001;2xOP14-010;3xOP15-009;4xOP14-013;4xOP13-007;4xOP14-004;4xOP18-011;2xOP17-016;4xOP14-002;4xEB05-001;3xOP14-007;3xOP14-009;3xOP17-005;4xOP14-019;1xOP09-118;1xOP14-015;4xPRB02-003;",
+    "cards": [
+      {
+        "code": "OP14-001",
+        "qty": 1
+      },
+      {
+        "code": "OP14-010",
+        "qty": 2
+      },
+      {
+        "code": "OP15-009",
+        "qty": 3
+      },
+      {
+        "code": "OP14-013",
+        "qty": 4
+      },
+      {
+        "code": "OP13-007",
+        "qty": 4
+      },
+      {
+        "code": "OP14-004",
+        "qty": 4
+      },
+      {
+        "code": "OP18-011",
+        "qty": 4
+      },
+      {
+        "code": "OP17-016",
+        "qty": 2
+      },
+      {
+        "code": "OP14-002",
+        "qty": 4
+      },
+      {
+        "code": "EB05-001",
+        "qty": 4
+      },
+      {
+        "code": "OP14-007",
+        "qty": 3
+      },
+      {
+        "code": "OP14-009",
+        "qty": 3
+      },
+      {
+        "code": "OP17-005",
+        "qty": 3
+      },
+      {
+        "code": "OP14-019",
+        "qty": 4
+      },
+      {
+        "code": "OP09-118",
+        "qty": 1
+      },
+      {
+        "code": "OP14-015",
+        "qty": 1
+      },
+      {
+        "code": "PRB02-003",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/e47be846-8901-4340-a4a9-56e02d2c9879",
+    "title": "OP18 Monkey D. Luffy Decklist",
+    "deckString": "1xOP18-022;4xOP18-025;4xEB02-017;4xOP18-028;4xOP18-036;3xEB05-012;4xOP18-031;4xOP18-027;4xOP18-118;4xOP12-037;2xOP16-039;4xOP18-038;4xOP18-039;3xOP14-022;2xP-114;",
+    "cards": [
+      {
+        "code": "OP18-022",
+        "qty": 1
+      },
+      {
+        "code": "OP18-025",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-028",
+        "qty": 4
+      },
+      {
+        "code": "OP18-036",
+        "qty": 4
+      },
+      {
+        "code": "EB05-012",
+        "qty": 3
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-118",
+        "qty": 4
+      },
+      {
+        "code": "OP12-037",
+        "qty": 4
+      },
+      {
+        "code": "OP16-039",
+        "qty": 2
+      },
+      {
+        "code": "OP18-038",
+        "qty": 4
+      },
+      {
+        "code": "OP18-039",
+        "qty": 4
+      },
+      {
+        "code": "OP14-022",
+        "qty": 3
+      },
+      {
+        "code": "P-114",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/b3f16fbe-211a-65d2-322f-62ac8759329e",
+    "title": "OP18 Rocks D. Xebec Decklist",
+    "deckString": "1xOP17-039;4xOP08-051;4xOP17-056;4xOP17-055;4xOP17-118;4xOP17-048;2xOP17-050;4xOP17-054;4xOP17-052;4xOP17-042;4xOP17-040;4xOP17-046;4xOP17-049;4xOP17-045;",
+    "cards": [
+      {
+        "code": "OP17-039",
+        "qty": 1
+      },
+      {
+        "code": "OP08-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-056",
+        "qty": 4
+      },
+      {
+        "code": "OP17-055",
+        "qty": 4
+      },
+      {
+        "code": "OP17-118",
+        "qty": 4
+      },
+      {
+        "code": "OP17-048",
+        "qty": 4
+      },
+      {
+        "code": "OP17-050",
+        "qty": 2
+      },
+      {
+        "code": "OP17-054",
+        "qty": 4
+      },
+      {
+        "code": "OP17-052",
+        "qty": 4
+      },
+      {
+        "code": "OP17-042",
+        "qty": 4
+      },
+      {
+        "code": "OP17-040",
+        "qty": 4
+      },
+      {
+        "code": "OP17-046",
+        "qty": 4
+      },
+      {
+        "code": "OP17-049",
+        "qty": 4
+      },
+      {
+        "code": "OP17-045",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/2e81fbf2-b11a-4b03-848b-c410167f1bed",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;3xOP09-051;4xEB05-021;4xST25-003;4xOP09-048;4xOP16-051;4xOP16-056;4xST25-004;4xST25-005;4xOP18-047;4xOP18-053;1xOP17-054;4xOP09-056;2xOP18-059;4xOP09-057;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-051",
+        "qty": 3
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      },
+      {
+        "code": "OP16-051",
+        "qty": 4
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "ST25-004",
+        "qty": 4
+      },
+      {
+        "code": "ST25-005",
+        "qty": 4
+      },
+      {
+        "code": "OP18-047",
+        "qty": 4
+      },
+      {
+        "code": "OP18-053",
+        "qty": 4
+      },
+      {
+        "code": "OP17-054",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "OP18-059",
+        "qty": 2
+      },
+      {
+        "code": "OP09-057",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/5519576e-5d43-70f6-3a89-eb3926a3b2c0",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;4xOP18-027;4xOP18-072;4xEB02-035;3xPRB02-005;1xOP15-032;4xOP18-034;2xOP15-078;2xOP18-038;4xOP09-078;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 4
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 3
+      },
+      {
+        "code": "OP15-032",
+        "qty": 1
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 2
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/3906ee49-1dd2-458d-9cb9-ff1503cd6202",
+    "title": "OP18 BY Spandam Decklist",
+    "deckString": "1xOP18-079;4xOP18-105;4xOP17-109;4xEB05-051;4xOP17-114;4xOP18-100;4xOP18-103;1xOP18-098;4xOP18-099;1xOP18-104;1xOP18-106;1xOP18-111;1xOP18-112;4xOP16-119;4xOP18-113;3xOP17-112;4xOP18-116;2xOP18-117;",
+    "cards": [
+      {
+        "code": "OP18-079",
+        "qty": 1
+      },
+      {
+        "code": "OP18-105",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "EB05-051",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP18-100",
+        "qty": 4
+      },
+      {
+        "code": "OP18-103",
+        "qty": 4
+      },
+      {
+        "code": "OP18-098",
+        "qty": 1
+      },
+      {
+        "code": "OP18-099",
+        "qty": 4
+      },
+      {
+        "code": "OP18-104",
+        "qty": 1
+      },
+      {
+        "code": "OP18-106",
+        "qty": 1
+      },
+      {
+        "code": "OP18-111",
+        "qty": 1
+      },
+      {
+        "code": "OP18-112",
+        "qty": 1
+      },
+      {
+        "code": "OP16-119",
+        "qty": 4
+      },
+      {
+        "code": "OP18-113",
+        "qty": 4
+      },
+      {
+        "code": "OP17-112",
+        "qty": 3
+      },
+      {
+        "code": "OP18-116",
+        "qty": 4
+      },
+      {
+        "code": "OP18-117",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/ed47d887-e4e7-46cd-a07f-1a702c718127",
+    "title": "OP18 Enel Decklist",
+    "deckString": "1xOP05-098;3xOP11-106;4xOP15-103;4xOP17-107;4xOP17-109;4xOP07-107;1xOP15-113;4xEB04-058;4xOP17-114;4xOP14-104;4xOP16-119;4xOP17-112;4xOP06-115;3xOP14-118;3xEB04-059;",
+    "cards": [
+      {
+        "code": "OP05-098",
+        "qty": 1
+      },
+      {
+        "code": "OP11-106",
+        "qty": 3
+      },
+      {
+        "code": "OP15-103",
+        "qty": 4
+      },
+      {
+        "code": "OP17-107",
+        "qty": 4
+      },
+      {
+        "code": "OP17-109",
+        "qty": 4
+      },
+      {
+        "code": "OP07-107",
+        "qty": 4
+      },
+      {
+        "code": "OP15-113",
+        "qty": 1
+      },
+      {
+        "code": "EB04-058",
+        "qty": 4
+      },
+      {
+        "code": "OP17-114",
+        "qty": 4
+      },
+      {
+        "code": "OP14-104",
+        "qty": 4
+      },
+      {
+        "code": "OP16-119",
+        "qty": 4
+      },
+      {
+        "code": "OP17-112",
+        "qty": 4
+      },
+      {
+        "code": "OP06-115",
+        "qty": 4
+      },
+      {
+        "code": "OP14-118",
+        "qty": 3
+      },
+      {
+        "code": "EB04-059",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/ad7d825b-3cb5-4dfc-98ec-361932f8de12",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;3xPRB02-005;4xOP18-027;3xOP18-072;3xEB02-035;1xOP15-032;4xOP18-034;1xEB02-061;4xOP15-078;3xOP09-078;2xOP18-038;4xOP18-075;4xOP18-076;2xOP18-077;4xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 3
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "EB02-035",
+        "qty": 3
+      },
+      {
+        "code": "OP15-032",
+        "qty": 1
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "EB02-061",
+        "qty": 1
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-038",
+        "qty": 2
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 2
+      },
+      {
+        "code": "OP18-078",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/c8306fa1-a4b6-4ec6-8c43-a8aa3d5aa23a",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;1xOP15-069;4xEB02-017;4xOP18-061;1xOP08-067;1xOP18-031;2xPRB02-005;4xOP18-027;3xOP18-072;4xEB02-035;4xOP18-034;4xOP15-078;4xOP09-078;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "OP15-069",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP08-067",
+        "qty": 1
+      },
+      {
+        "code": "OP18-031",
+        "qty": 1
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 2
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/ca729d9c-5740-4e5f-8975-0e1411a41bc0",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;1xOP15-069;4xEB02-017;4xOP18-061;1xOP08-067;1xOP18-031;2xPRB02-005;4xOP18-027;3xOP18-072;4xEB02-035;4xOP18-034;4xOP15-078;4xOP09-078;4xOP18-075;4xOP18-076;3xOP18-077;3xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "OP15-069",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP08-067",
+        "qty": 1
+      },
+      {
+        "code": "OP18-031",
+        "qty": 1
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 2
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/dd893b6e-ed0b-4528-8c5a-a0f957983205",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;4xOP09-056;3xOP18-047;2xOP18-051;3xOP18-053;1xOP17-054;4xST25-002;4xST25-004;2xST25-005;4xOP16-056;4xOP09-048;4xST25-003;4xEB05-021;3xOP09-051;4xOP18-059;4xOP09-057;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "OP18-047",
+        "qty": 3
+      },
+      {
+        "code": "OP18-051",
+        "qty": 2
+      },
+      {
+        "code": "OP18-053",
+        "qty": 3
+      },
+      {
+        "code": "OP17-054",
+        "qty": 1
+      },
+      {
+        "code": "ST25-002",
+        "qty": 4
+      },
+      {
+        "code": "ST25-004",
+        "qty": 4
+      },
+      {
+        "code": "ST25-005",
+        "qty": 2
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "OP09-051",
+        "qty": 3
+      },
+      {
+        "code": "OP18-059",
+        "qty": 4
+      },
+      {
+        "code": "OP09-057",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/120b6bec-859d-499d-94c6-c38fdd33af46",
+    "title": "OP18 RG Monkey D. Luffy Decklist",
+    "deckString": "1xOP13-001;4xOP01-016;4xEB02-017;4xEB04-002;4xOP18-026;4xOP14-031;4xOP18-031;4xOP13-027;2xOP15-032;4xOP18-034;1xST31-004;4xEB04-007;3xOP18-118;4xOP05-038;4xST31-005;",
+    "cards": [
+      {
+        "code": "OP13-001",
+        "qty": 1
+      },
+      {
+        "code": "OP01-016",
+        "qty": 4
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "EB04-002",
+        "qty": 4
+      },
+      {
+        "code": "OP18-026",
+        "qty": 4
+      },
+      {
+        "code": "OP14-031",
+        "qty": 4
+      },
+      {
+        "code": "OP18-031",
+        "qty": 4
+      },
+      {
+        "code": "OP13-027",
+        "qty": 4
+      },
+      {
+        "code": "OP15-032",
+        "qty": 2
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "ST31-004",
+        "qty": 1
+      },
+      {
+        "code": "EB04-007",
+        "qty": 4
+      },
+      {
+        "code": "OP18-118",
+        "qty": 3
+      },
+      {
+        "code": "OP05-038",
+        "qty": 4
+      },
+      {
+        "code": "ST31-005",
+        "qty": 4
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/354645c6-3aad-490b-877a-17ff9e74db44",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xOP18-031;3xPRB02-005;4xOP18-027;2xOP18-072;4xEB02-035;1xOP15-032;4xOP18-034;4xOP15-078;3xOP09-078;1xOP18-038;4xOP18-075;4xOP18-076;4xOP18-077;2xOP18-078;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 3
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 2
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "OP15-032",
+        "qty": 1
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-038",
+        "qty": 1
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 4
+      },
+      {
+        "code": "OP18-078",
+        "qty": 2
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/0e1c7112-be3d-4b6a-a25d-7a8d8d606bb9",
+    "title": "OP18 GP Franky Decklist",
+    "deckString": "1xOP18-021;4xEB02-017;4xOP18-061;2xPRB02-005;2xOP18-031;4xEB02-035;4xOP18-027;3xOP18-072;4xOP18-034;4xOP15-078;3xOP18-077;3xOP18-078;4xOP18-075;4xOP18-076;3xOP09-078;1xOP12-037;1xEB02-061;",
+    "cards": [
+      {
+        "code": "OP18-021",
+        "qty": 1
+      },
+      {
+        "code": "EB02-017",
+        "qty": 4
+      },
+      {
+        "code": "OP18-061",
+        "qty": 4
+      },
+      {
+        "code": "PRB02-005",
+        "qty": 2
+      },
+      {
+        "code": "OP18-031",
+        "qty": 2
+      },
+      {
+        "code": "EB02-035",
+        "qty": 4
+      },
+      {
+        "code": "OP18-027",
+        "qty": 4
+      },
+      {
+        "code": "OP18-072",
+        "qty": 3
+      },
+      {
+        "code": "OP18-034",
+        "qty": 4
+      },
+      {
+        "code": "OP15-078",
+        "qty": 4
+      },
+      {
+        "code": "OP18-077",
+        "qty": 3
+      },
+      {
+        "code": "OP18-078",
+        "qty": 3
+      },
+      {
+        "code": "OP18-075",
+        "qty": 4
+      },
+      {
+        "code": "OP18-076",
+        "qty": 4
+      },
+      {
+        "code": "OP09-078",
+        "qty": 3
+      },
+      {
+        "code": "OP12-037",
+        "qty": 1
+      },
+      {
+        "code": "EB02-061",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/e01a235f-c770-49a9-81d6-ce99e493878d",
+    "title": "OP18 RG Monkey D. Luffy Decklist",
+    "deckString": "1xOP13-001;4xOP13-016;4xOP07-022;3xST30-004;2xST32-001;4xOP06-033;4xEB01-013;4xOP14-031;4xEB05-001;4xOP12-023;4xST32-002;4xOP13-031;4xOP17-022;1xOP14-037;1xOP01-055;2xOP04-035;1xOP04-038;",
+    "cards": [
+      {
+        "code": "OP13-001",
+        "qty": 1
+      },
+      {
+        "code": "OP13-016",
+        "qty": 4
+      },
+      {
+        "code": "OP07-022",
+        "qty": 4
+      },
+      {
+        "code": "ST30-004",
+        "qty": 3
+      },
+      {
+        "code": "ST32-001",
+        "qty": 2
+      },
+      {
+        "code": "OP06-033",
+        "qty": 4
+      },
+      {
+        "code": "EB01-013",
+        "qty": 4
+      },
+      {
+        "code": "OP14-031",
+        "qty": 4
+      },
+      {
+        "code": "EB05-001",
+        "qty": 4
+      },
+      {
+        "code": "OP12-023",
+        "qty": 4
+      },
+      {
+        "code": "ST32-002",
+        "qty": 4
+      },
+      {
+        "code": "OP13-031",
+        "qty": 4
+      },
+      {
+        "code": "OP17-022",
+        "qty": 4
+      },
+      {
+        "code": "OP14-037",
+        "qty": 1
+      },
+      {
+        "code": "OP01-055",
+        "qty": 1
+      },
+      {
+        "code": "OP04-035",
+        "qty": 2
+      },
+      {
+        "code": "OP04-038",
+        "qty": 1
+      }
+    ]
+  },
+  {
+    "url": "https://gumgum.gg/one-piece/decklists/deck/east/op18/159e9a77-bb74-4621-a27c-a9e62023129a",
+    "title": "OP18 Buggy Decklist",
+    "deckString": "1xOP09-042;4xOP09-056;4xST33-003;4xOP16-056;4xST25-004;4xST25-002;4xST25-005;2xOP16-051;4xOP09-048;4xST25-003;4xEB05-021;4xOP09-051;4xOP09-057;2xOP18-059;2xOP06-058;",
+    "cards": [
+      {
+        "code": "OP09-042",
+        "qty": 1
+      },
+      {
+        "code": "OP09-056",
+        "qty": 4
+      },
+      {
+        "code": "ST33-003",
+        "qty": 4
+      },
+      {
+        "code": "OP16-056",
+        "qty": 4
+      },
+      {
+        "code": "ST25-004",
+        "qty": 4
+      },
+      {
+        "code": "ST25-002",
+        "qty": 4
+      },
+      {
+        "code": "ST25-005",
+        "qty": 4
+      },
+      {
+        "code": "OP16-051",
+        "qty": 2
+      },
+      {
+        "code": "OP09-048",
+        "qty": 4
+      },
+      {
+        "code": "ST25-003",
+        "qty": 4
+      },
+      {
+        "code": "EB05-021",
+        "qty": 4
+      },
+      {
+        "code": "OP09-051",
+        "qty": 4
+      },
+      {
+        "code": "OP09-057",
+        "qty": 4
+      },
+      {
+        "code": "OP18-059",
+        "qty": 2
+      },
+      {
+        "code": "OP06-058",
+        "qty": 2
+      }
+    ]
+  }
+]
