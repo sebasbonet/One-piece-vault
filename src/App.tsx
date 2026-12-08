@@ -572,6 +572,7 @@ function AppShell() {
 
         {activeTab === 'decks' && (
           <DecksView
+            userId={user.uid}
             decks={decks}
             ownedCards={cards}
             loading={decksLoading}
