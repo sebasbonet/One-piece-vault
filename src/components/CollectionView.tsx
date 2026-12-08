@@ -7,6 +7,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +25,7 @@ interface CollectionViewProps {
   onStepQuantity: (card: VaultCard, delta: number) => Promise<void>;
   onSelectCard: (card: VaultCard) => void;
   onExportCsv: () => void;
+  onOpenImport: () => void;
   onOpenLookup: () => void;
   onOpenManualAdd: () => void;
 }
@@ -36,6 +38,7 @@ export function CollectionView({
   onStepQuantity,
   onSelectCard,
   onExportCsv,
+  onOpenImport,
   onOpenLookup,
   onOpenManualAdd,
 }: CollectionViewProps) {
@@ -191,12 +194,20 @@ export function CollectionView({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Import</span>
+          </button>
           <button
             type="button"
             onClick={onExportCsv}
             disabled={cards.length === 0}
-            className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium flex items-center gap-2 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-medium flex items-center gap-2 transition-colors disabled:opacity-45 whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
             <span>Export CSV</span>
@@ -491,6 +502,14 @@ export function CollectionView({
               className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium transition-colors whitespace-nowrap"
             >
               Add Manually
+            </button>
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium transition-colors whitespace-nowrap inline-flex items-center gap-2"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Import CSV / JSON</span>
             </button>
           </div>
         </div>

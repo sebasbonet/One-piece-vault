@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { auth, consumeRedirectSignIn, signOutUser } from './firebase';
 import {
+  batchImportCards,
   createCard,
   createDeck,
   deleteCard,
@@ -22,6 +23,7 @@ import {
   updateCardDetails,
   updateCardQuantity,
   updateDeck,
+  type BatchImportSummary,
 } from './services/firestoreService';
 import type {
   ActiveTab,
@@ -46,7 +48,9 @@ import { CollectionView } from './components/CollectionView';
 import { DeckFormSheet } from './components/DeckFormSheet';
 import { DecksView } from './components/DecksView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ImportCollectionSheet } from './components/ImportCollectionSheet';
 import { TournamentsView } from './components/TournamentsView';
+import type { CollectionImportMode } from './utils/collectionImportParser';
 
 const EMPTY_CARD_INPUT: VaultCardInput = {
   cardCode: '',
@@ -116,6 +120,9 @@ function AppShell() {
   // New deck creation sheet state (existing decks edit inline in DecksView)
   const [deckSheetOpen, setDeckSheetOpen] = useState(false);
   const [deckSheetInitial, setDeckSheetInitial] = useState<SavedDeckInput>(EMPTY_DECK_INPUT);
+
+  // Collection import sheet state
+  const [importSheetOpen, setImportSheetOpen] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -360,6 +367,27 @@ function AppShell() {
     showToast(`Exported ${cards.length} binder entries to CSV.`);
   };
 
+  const handleImportCollection = async (
+    items: VaultCardInput[],
+    mode: CollectionImportMode,
+    onProgress: (completed: number, total: number) => void,
+  ): Promise<BatchImportSummary> => {
+    if (!uid) {
+      return { created: 0, updated: 0, deleted: 0, unchanged: 0 };
+    }
+    const summary = await batchImportCards(uid, items, cards, mode, onProgress);
+    const parts: string[] = [];
+    if (summary.created > 0) parts.push(`${summary.created} added`);
+    if (summary.updated > 0) parts.push(`${summary.updated} updated`);
+    if (summary.deleted > 0) parts.push(`${summary.deleted} removed`);
+    showToast(
+      parts.length > 0
+        ? `Collection synced: ${parts.join(', ')}.`
+        : 'Collection is already up to date.',
+    );
+    return summary;
+  };
+
   const handleQuickLookup = (code: string) => {
     setPendingLookupQuery(code);
     setActiveTab('lookup');
@@ -526,6 +554,7 @@ function AppShell() {
             onStepQuantity={handleStepCardQuantity}
             onSelectCard={openEditCard}
             onExportCsv={handleExportCsv}
+            onOpenImport={() => setImportSheetOpen(true)}
             onOpenLookup={() => setActiveTab('lookup')}
             onOpenManualAdd={openManualAddCard}
           />
@@ -640,6 +669,14 @@ function AppShell() {
         initialValue={deckSheetInitial}
         onClose={() => setDeckSheetOpen(false)}
         onSubmit={handleCreateDeckSubmit}
+      />
+
+      {/* Collection Import Sheet */}
+      <ImportCollectionSheet
+        open={importSheetOpen}
+        existingCards={cards}
+        onClose={() => setImportSheetOpen(false)}
+        onConfirmImport={handleImportCollection}
       />
     </div>
   );

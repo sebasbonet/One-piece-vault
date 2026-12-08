@@ -8,6 +8,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
   type Unsubscribe,
@@ -256,6 +257,171 @@ export async function deleteCard(uid: string, cardId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export interface BatchImportSummary {
+  created: number;
+  updated: number;
+  deleted: number;
+  unchanged: number;
+}
+
+/**
+ * Batch-imports card entries into /users/{uid}/cards in <= 400-op Firestore batches.
+ * Strictly obeys hasOnly keys (17 required + 2 optional), DOC_ID_REGEX, and preserves
+ * `userId` & `createdAt` unchanged on updates.
+ */
+export async function batchImportCards(
+  uid: string,
+  incoming: VaultCardInput[],
+  existingCards: VaultCard[],
+  mode: 'merge_add' | 'merge_overwrite' | 'replace_all',
+  onProgress?: (completedOps: number, totalOps: number) => void,
+): Promise<BatchImportSummary> {
+  type PendingOp =
+    | { kind: 'set'; cardId: string; payload: Record<string, unknown> }
+    | { kind: 'update'; cardId: string; payload: Record<string, unknown> }
+    | { kind: 'delete'; cardId: string };
+
+  const existingByStack = new Map<string, VaultCard>();
+  for (const c of existingCards) {
+    const key = `${normalizeCardCode(c.cardCode)}::${c.parallelArt ? '1' : '0'}::${c.condition}`;
+    if (!existingByStack.has(key)) {
+      existingByStack.set(key, c);
+    }
+  }
+
+  const ops: PendingOp[] = [];
+  const touchedExistingIds = new Set<string>();
+  let created = 0;
+  let updated = 0;
+  let deleted = 0;
+  let unchanged = 0;
+
+  for (let i = 0; i < incoming.length; i++) {
+    const check = validateCardInput(incoming[i]);
+    if (!check.valid) continue;
+    const s = check.sanitized;
+    const stackKey = `${normalizeCardCode(s.cardCode)}::${s.parallelArt ? '1' : '0'}::${s.condition}`;
+    const match = existingByStack.get(stackKey);
+
+    if (match) {
+      touchedExistingIds.add(match.id);
+      if (mode === 'merge_add') {
+        const nextQty = clampInt(match.quantity + s.quantity, 1, 999);
+        if (nextQty === match.quantity) {
+          unchanged++;
+          continue;
+        }
+        ops.push({
+          kind: 'update',
+          cardId: match.id,
+          payload: {
+            quantity: nextQty,
+            updatedAt: serverTimestamp(),
+          },
+        });
+        updated++;
+      } else {
+        // merge_overwrite or replace_all: update details while preserving userId & createdAt
+        ops.push({
+          kind: 'update',
+          cardId: match.id,
+          payload: {
+            cardCode: s.cardCode,
+            cardName: s.cardName,
+            setCode: s.setCode,
+            setName: s.setName,
+            color: s.color,
+            cardType: s.cardType,
+            rarity: s.rarity,
+            parallelArt: s.parallelArt,
+            condition: s.condition,
+            quantity: s.quantity,
+            unitPriceUsd: s.unitPriceUsd,
+            costOrLife: s.costOrLife,
+            power: s.power,
+            counter: s.counter,
+            notes: s.notes,
+            imageUrl: s.imageUrl,
+            updatedAt: serverTimestamp(),
+          },
+        });
+        updated++;
+      }
+    } else {
+      const cardId = generateCardDocId(s.cardCode, s.parallelArt, s.condition);
+      if (!DOC_ID_REGEX.test(cardId)) continue;
+      const now = serverTimestamp();
+      ops.push({
+        kind: 'set',
+        cardId,
+        payload: {
+          userId: uid,
+          cardCode: s.cardCode,
+          cardName: s.cardName,
+          setCode: s.setCode,
+          setName: s.setName,
+          color: s.color,
+          cardType: s.cardType,
+          rarity: s.rarity,
+          parallelArt: s.parallelArt,
+          condition: s.condition,
+          quantity: s.quantity,
+          unitPriceUsd: s.unitPriceUsd,
+          costOrLife: s.costOrLife,
+          power: s.power,
+          counter: s.counter,
+          notes: s.notes,
+          imageUrl: s.imageUrl,
+          createdAt: now,
+          updatedAt: now,
+        },
+      });
+      created++;
+    }
+  }
+
+  if (mode === 'replace_all') {
+    for (const existing of existingCards) {
+      if (!touchedExistingIds.has(existing.id)) {
+        ops.push({ kind: 'delete', cardId: existing.id });
+        deleted++;
+      }
+    }
+  }
+
+  const totalOps = ops.length;
+  onProgress?.(0, totalOps);
+
+  const CHUNK_SIZE = 400;
+  let completed = 0;
+
+  for (let start = 0; start < ops.length; start += CHUNK_SIZE) {
+    const slice = ops.slice(start, start + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const op of slice) {
+      const ref = doc(db, 'users', uid, 'cards', op.cardId);
+      if (op.kind === 'set') {
+        batch.set(ref, op.payload);
+      } else if (op.kind === 'update') {
+        batch.update(ref, op.payload);
+      } else {
+        batch.delete(ref);
+      }
+    }
+
+    try {
+      await batch.commit();
+      completed += slice.length;
+      onProgress?.(completed, totalOps);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}/cards`);
+    }
+  }
+
+  return { created, updated, deleted, unchanged };
 }
 
 export async function createDeck(uid: string, input: SavedDeckInput): Promise<string> {
