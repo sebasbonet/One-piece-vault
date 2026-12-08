@@ -13,7 +13,7 @@ interface CardLookupViewProps {
   onOpenManualAdd: () => void;
 }
 
-const QUICK_LOOKUPS = ['OP09-093', 'OP05-119', 'ST01-001', 'Shanks', 'Nami'] as const;
+const QUICK_LOOKUPS = ['OP09-093', 'OP13-004', 'Sabo', 'Shanks', 'OP-09'] as const;
 
 export function CardLookupView({
   ownedCards,
@@ -101,9 +101,9 @@ export function CardLookupView({
             OPTCG Card Lookup
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Search by card code (e.g. <span className="font-mono">op09 093</span> →{' '}
-            <span className="font-mono">OP09-093</span>) or card name to auto-fill stats, prices,
-            and artwork.
+            Search by card code (<span className="font-mono">op09 093</span>), set (
+            <span className="font-mono">OP-09</span>), number (<span className="font-mono">004</span>
+            ), or name (<span className="font-mono">Sabo</span>).
           </p>
         </div>
 

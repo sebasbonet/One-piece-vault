@@ -87,18 +87,23 @@ export function CollectionView({
 
   const filteredCards = useMemo(() => {
     const rawQuery = searchText.trim().toLowerCase();
+    const compactQuery = rawQuery.replace(/[-\s_]/g, '');
     const normalizedQuery = rawQuery ? normalizeCardCode(rawQuery).toLowerCase() : '';
 
     const matched = cards.filter((card) => {
       if (rawQuery) {
         const codeLower = card.cardCode.toLowerCase();
+        const codeCompact = codeLower.replace(/[-\s_]/g, '');
         const nameLower = card.cardName.toLowerCase();
         const setLower = `${card.setCode} ${card.setName}`.toLowerCase();
+        const metaLower = `${card.color} ${card.rarity} ${card.cardType}`.toLowerCase();
         const matchesText =
           codeLower.includes(rawQuery) ||
           codeLower.includes(normalizedQuery) ||
+          codeCompact.includes(compactQuery) ||
           nameLower.includes(rawQuery) ||
-          setLower.includes(rawQuery);
+          setLower.includes(rawQuery) ||
+          metaLower.includes(rawQuery);
         if (!matchesText) return false;
       }
 

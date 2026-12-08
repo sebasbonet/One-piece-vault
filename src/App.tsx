@@ -4,10 +4,12 @@ import {
   Compass,
   Layers,
   LogOut,
+  MessageSquareText,
   Moon,
   Search,
   Swords,
   Sun,
+  Trophy,
 } from 'lucide-react';
 import { auth, consumeRedirectSignIn, signOutUser } from './firebase';
 import {
@@ -23,9 +25,11 @@ import {
 } from './services/firestoreService';
 import type {
   ActiveTab,
+  CoachPrefillRequest,
   OptcgLookupCard,
   SavedDeck,
   SavedDeckInput,
+  TournamentMetaDeck,
   VaultCard,
   VaultCardInput,
 } from './types';
@@ -37,10 +41,12 @@ import {
 import { AuthGate } from './components/AuthGate';
 import { CardFormSheet } from './components/CardFormSheet';
 import { CardLookupView } from './components/CardLookupView';
+import { CoachView } from './components/CoachView';
 import { CollectionView } from './components/CollectionView';
 import { DeckFormSheet } from './components/DeckFormSheet';
 import { DecksView } from './components/DecksView';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { TournamentsView } from './components/TournamentsView';
 
 const EMPTY_CARD_INPUT: VaultCardInput = {
   cardCode: '',
@@ -88,7 +94,6 @@ function AppShell() {
   const [decksLoading, setDecksLoading] = useState(true);
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
 
-  // Dark mode state synced to <html>
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const saved = window.localStorage.getItem('glv_theme');
@@ -97,12 +102,10 @@ function AppShell() {
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
   });
 
-  // Account popover state
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-
-  // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
   const [pendingLookupQuery, setPendingLookupQuery] = useState<string | null>(null);
+  const [coachPrefill, setCoachPrefill] = useState<CoachPrefillRequest | null>(null);
 
   // Card create/edit sheet state
   const [cardSheetOpen, setCardSheetOpen] = useState(false);
@@ -116,7 +119,6 @@ function AppShell() {
   const [deckSheetInitial, setDeckSheetInitial] = useState<SavedDeckInput>(EMPTY_DECK_INPUT);
   const [editingDeck, setEditingDeck] = useState<SavedDeck | null>(null);
 
-  // Apply dark mode class to documentElement
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
@@ -128,7 +130,6 @@ function AppShell() {
     }
   }, [darkMode]);
 
-  // Handle Google redirect sign-in result (for iPhone Safari fallback) & auth observer
   useEffect(() => {
     let active = true;
 
@@ -155,7 +156,6 @@ function AppShell() {
     };
   }, []);
 
-  // Subscribe to live Firestore collections once authenticated
   const uid = user?.uid ?? null;
   useEffect(() => {
     if (!authReady || !uid) return;
@@ -193,7 +193,6 @@ function AppShell() {
     };
   }, [authReady, uid]);
 
-  // Surface Firestore permission errors cleanly through ErrorBoundary
   if (firestoreError) {
     throw firestoreError;
   }
@@ -205,7 +204,6 @@ function AppShell() {
     }, 2800);
   };
 
-  // Detect duplicate card when adding from lookup
   const duplicateForCreate = useMemo(() => {
     if (!cardSheetOpen || cardSheetMode !== 'create' || !cardSheetInitial.cardCode) return null;
     const code = normalizeCardCode(cardSheetInitial.cardCode);
@@ -344,6 +342,12 @@ function AppShell() {
     }
   };
 
+  const handleSaveMetaDeckToFirestore = async (input: SavedDeckInput) => {
+    if (!uid) return;
+    await createDeck(uid, input);
+    showToast(`Saved "${input.deckName}" to your decks.`);
+  };
+
   const handleDeleteDeck = async (deck: SavedDeck) => {
     if (!uid) return;
     await deleteDeck(uid, deck.id);
@@ -358,9 +362,25 @@ function AppShell() {
     showToast(`Exported ${cards.length} binder entries to CSV.`);
   };
 
-  const handleQuickLookupFromDeck = (code: string) => {
+  const handleQuickLookup = (code: string) => {
     setPendingLookupQuery(code);
     setActiveTab('lookup');
+  };
+
+  const handleCoachDeck = (deck: SavedDeck) => {
+    setCoachPrefill({
+      deckId: deck.id,
+      prompt: `Review my "${deck.deckName}" (${deck.leaderCode}) decklist: analyze the curve, 2K counter count, missing cards priority, and suggest upgrades using cards I already own.`,
+    });
+    setActiveTab('coach');
+  };
+
+  const handleCoachMetaDeck = (deck: TournamentMetaDeck) => {
+    setCoachPrefill({
+      metaDeck: deck,
+      prompt: `Analyze the tournament deck "${deck.deckName}" (${deck.leaderCode}) against my binder: how close am I to building it, what cards can I substitute from my collection, and how does it play?`,
+    });
+    setActiveTab('coach');
   };
 
   if (!authReady) {
@@ -395,16 +415,18 @@ function AppShell() {
             <span>Grand Line Vault</span>
           </button>
 
-          {/* Zone 2: Desktop single-line text nav links */}
+          {/* Zone 2: 5 concise single-line text nav links */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-6 text-sm font-medium"
           >
             {(
               [
                 ['collection', 'Collection'],
-                ['lookup', 'Card Lookup'],
+                ['lookup', 'Lookup'],
                 ['decks', 'Saved Decks'],
+                ['tournaments', 'Tournaments'],
+                ['coach', 'AI Coach'],
               ] as const
             ).map(([tab, label]) => {
               const active = activeTab === tab;
@@ -528,7 +550,26 @@ function AppShell() {
             loading={decksLoading}
             onCreateDeck={openCreateDeck}
             onEditDeck={openEditDeck}
-            onQuickLookupCode={handleQuickLookupFromDeck}
+            onQuickLookupCode={handleQuickLookup}
+            onCoachDeck={handleCoachDeck}
+          />
+        )}
+
+        {activeTab === 'tournaments' && (
+          <TournamentsView
+            ownedCards={cards}
+            onSaveMetaDeck={handleSaveMetaDeckToFirestore}
+            onCoachMetaDeck={handleCoachMetaDeck}
+            onQuickLookupCode={handleQuickLookup}
+          />
+        )}
+
+        {activeTab === 'coach' && (
+          <CoachView
+            cards={cards}
+            decks={decks}
+            prefill={coachPrefill}
+            onConsumePrefill={() => setCoachPrefill(null)}
           />
         )}
       </main>
@@ -538,12 +579,14 @@ function AppShell() {
         aria-label="Mobile navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#0B101B]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
       >
-        <div className="grid grid-cols-3 h-[60px]">
+        <div className="grid grid-cols-5 h-[60px]">
           {(
             [
-              ['collection', 'Collection', Layers],
+              ['collection', 'Binder', Layers],
               ['lookup', 'Lookup', Search],
               ['decks', 'Decks', Swords],
+              ['tournaments', 'Meta', Trophy],
+              ['coach', 'Coach', MessageSquareText],
             ] as const
           ).map(([tab, label, Icon]) => {
             const active = activeTab === tab;
@@ -559,7 +602,7 @@ function AppShell() {
                 }`}
               >
                 <Icon className="w-5 h-5" strokeWidth={active ? 2.4 : 1.9} />
-                <span className="text-[11px] font-medium tracking-tight">{label}</span>
+                <span className="text-[10px] font-medium tracking-tight">{label}</span>
               </button>
             );
           })}

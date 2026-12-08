@@ -9,6 +9,8 @@ import {
   sanitizeSafeHttpUrl,
 } from '../utils/validators';
 
+const OPTCG_DIRECT_BASE = 'https://optcgapi.com';
+
 interface RawOptcgResponse {
   query: string;
   normalizedCode: string | null;
@@ -104,6 +106,144 @@ function mapRawOptcgCard(raw: Record<string, unknown>): OptcgLookupCard {
   };
 }
 
+/**
+ * Derive official OPTCG CDN artwork URL for cards that don't yet have a stored imageUrl.
+ * CardArtwork gracefully falls back to a styled color-coded frame if an image isn't hosted yet.
+ */
+export function getOptcgFallbackImageUrl(cardCode: string): string | null {
+  const normalized = normalizeCardCode(cardCode);
+  if (!/^(OP|ST|EB|PRB)\d{2}-\d{3}$|^P-\d{3}$/.test(normalized)) {
+    return null;
+  }
+  return `${OPTCG_DIRECT_BASE}/media/static/Card_Images/${encodeURIComponent(normalized)}.jpg`;
+}
+
+async function fetchDirectOptcgJson(
+  apiPath: string,
+  signal?: AbortSignal,
+): Promise<Array<Record<string, unknown>>> {
+  try {
+    const res = await fetch(`${OPTCG_DIRECT_BASE}${apiPath}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!res.ok) return [];
+    const data: unknown = await res.json();
+    if (Array.isArray(data)) return data as Array<Record<string, unknown>>;
+    if (data && typeof data === 'object' && !('error' in data)) {
+      return [data as Record<string, unknown>];
+    }
+    return [];
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+    return [];
+  }
+}
+
+function deduplicateRaw(rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const seen = new Set<string>();
+  const out: Array<Record<string, unknown>> = [];
+  for (const row of rows) {
+    const key = [
+      row.card_set_id ?? row.card_id ?? '',
+      row.card_image_id ?? '',
+      row.card_name ?? '',
+      row.card_image ?? '',
+    ].join('|');
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(row);
+    }
+  }
+  return out;
+}
+
+async function searchDirectOptcgApi(
+  trimmed: string,
+  signal?: AbortSignal,
+): Promise<{
+  normalizedCode: string | null;
+  mode: 'code' | 'name';
+  results: OptcgLookupCard[];
+}> {
+  const cleaned = trimmed.toUpperCase().replace(/[_\s]+/g, '-');
+
+  // 1. Exact card code (e.g. OP09-093, OP13-004, ST01-001, P-001)
+  const codeCandidate = normalizeCardCode(trimmed);
+  if (/^(OP|ST|EB|PRB)\d{2}-\d{3}$|^P-\d{3}$/.test(codeCandidate)) {
+    const safeCode = encodeURIComponent(codeCandidate);
+    const endpoints = codeCandidate.startsWith('ST')
+      ? [`/api/decks/card/${safeCode}/`, `/api/sets/card/${safeCode}/`]
+      : codeCandidate.startsWith('P-')
+        ? [`/api/promos/card/${safeCode}/`, `/api/sets/card/${safeCode}/`]
+        : [
+            `/api/sets/card/${safeCode}/`,
+            `/api/decks/card/${safeCode}/`,
+            `/api/promos/card/${safeCode}/`,
+          ];
+    const batches = await Promise.all(endpoints.map((ep) => fetchDirectOptcgJson(ep, signal)));
+    return {
+      normalizedCode: codeCandidate,
+      mode: 'code',
+      results: deduplicateRaw(batches.flat()).slice(0, 60).map(mapRawOptcgCard),
+    };
+  }
+
+  // 2. Set code (e.g. OP09, OP-09, ST01, EB01)
+  const setMatch = cleaned.match(/^(OP|EB|PRB)-?(\d{1,2})$/);
+  if (setMatch) {
+    const setId = `${setMatch[1]}-${setMatch[2].padStart(2, '0')}`;
+    const rows = await fetchDirectOptcgJson(`/api/sets/${encodeURIComponent(setId)}/`, signal);
+    return {
+      normalizedCode: setId,
+      mode: 'code',
+      results: deduplicateRaw(rows).slice(0, 60).map(mapRawOptcgCard),
+    };
+  }
+  const deckMatch = cleaned.match(/^ST-?(\d{1,2})$/);
+  if (deckMatch) {
+    const deckId = `ST-${deckMatch[1].padStart(2, '0')}`;
+    const rows = await fetchDirectOptcgJson(`/api/decks/${encodeURIComponent(deckId)}/`, signal);
+    return {
+      normalizedCode: deckId,
+      mode: 'code',
+      results: deduplicateRaw(rows).slice(0, 60).map(mapRawOptcgCard),
+    };
+  }
+
+  // 3. Pure number (e.g. "093", "004") -> fetch catalog and filter suffix
+  if (/^\d{1,3}$/.test(trimmed)) {
+    const padded = trimmed.padStart(3, '0');
+    const allSets = await fetchDirectOptcgJson('/api/allSetCards/', signal);
+    const filtered = allSets.filter((c) => {
+      const id = String(c.card_set_id ?? c.card_id ?? '').toUpperCase();
+      return id.endsWith(`-${padded}`) || id.includes(trimmed);
+    });
+    return {
+      normalizedCode: `-${padded}`,
+      mode: 'code',
+      results: deduplicateRaw(filtered).slice(0, 60).map(mapRawOptcgCard),
+    };
+  }
+
+  // 4. Name search across sets, decks, promos
+  const safeName = encodeURIComponent(trimmed);
+  const [setCards, deckCards, promoCards] = await Promise.all([
+    fetchDirectOptcgJson(`/api/sets/filtered/?card_name=${safeName}`, signal),
+    fetchDirectOptcgJson(`/api/decks/filtered/?card_name=${safeName}`, signal),
+    fetchDirectOptcgJson(`/api/promos/filtered/?card_name=${safeName}`, signal),
+  ]);
+
+  return {
+    normalizedCode: null,
+    mode: 'name',
+    results: deduplicateRaw([...setCards, ...deckCards, ...promoCards])
+      .slice(0, 60)
+      .map(mapRawOptcgCard),
+  };
+}
+
 export async function searchOptcgApi(
   queryText: string,
   signal?: AbortSignal,
@@ -117,27 +257,32 @@ export async function searchOptcgApi(
     return { normalizedCode: null, mode: 'name', results: [] };
   }
 
-  const res = await fetch(`/api/optcg/search?q=${encodeURIComponent(trimmed)}`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    signal,
-  });
+  // Try Express server proxy first, then gracefully fall back directly to optcgapi.com (CORS-enabled)
+  try {
+    const res = await fetch(`/api/optcg/search?q=${encodeURIComponent(trimmed)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
 
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    const message =
-      typeof errBody?.error === 'string'
-        ? errBody.error
-        : `OPTCG lookup failed (${res.status})`;
-    throw new Error(message);
+    if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = (await res.json()) as RawOptcgResponse;
+        const results = Array.isArray(data.results) ? data.results.map(mapRawOptcgCard) : [];
+        return {
+          normalizedCode: data.normalizedCode ?? null,
+          mode: data.mode ?? 'name',
+          results,
+        };
+      }
+    }
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') {
+      throw err;
+    }
+    // Fall through to direct OPTCG API call
   }
 
-  const data = (await res.json()) as RawOptcgResponse;
-  const results = Array.isArray(data.results) ? data.results.map(mapRawOptcgCard) : [];
-
-  return {
-    normalizedCode: data.normalizedCode ?? null,
-    mode: data.mode ?? 'name',
-    results,
-  };
+  return searchDirectOptcgApi(trimmed, signal);
 }

@@ -128,7 +128,7 @@ export interface CollectionStats {
   totalValueUsd: number;
 }
 
-export type ActiveTab = 'collection' | 'lookup' | 'decks';
+export type ActiveTab = 'collection' | 'lookup' | 'decks' | 'tournaments' | 'coach';
 
 export type CollectionSortKey =
   | 'updatedDesc'
@@ -137,3 +137,41 @@ export type CollectionSortKey =
   | 'priceDesc'
   | 'qtyDesc'
   | 'nameAsc';
+
+export interface GroundedSource {
+  title: string;
+  uri: string;
+}
+
+export type MetaRegionFilter = 'global' | 'jp' | 'regionals' | 'rogue';
+
+export interface TournamentMetaDeck {
+  deckName: string;
+  leaderCode: string;
+  leaderName: string;
+  colors: string;
+  tier: DeckTier;
+  tournament: string;
+  placement: string;
+  formatTag: string;
+  winRatePercent: number;
+  metaSharePercent: number;
+  strategy: string;
+  keyTechs: string[];
+  cards: DeckCardEntry[];
+}
+
+export interface CoachMessage {
+  id: string;
+  role: 'user' | 'model';
+  text: string;
+  sources?: GroundedSource[];
+  timestamp: string;
+}
+
+export interface CoachPrefillRequest {
+  deckId?: string | null;
+  metaDeck?: TournamentMetaDeck | null;
+  cardCode?: string | null;
+  prompt?: string | null;
+}

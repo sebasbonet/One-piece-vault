@@ -17,12 +17,16 @@ export const DOC_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 export function normalizeCardCode(raw: string): string {
   const trimmed = raw.trim().toUpperCase().replace(/[_\s]+/g, '-');
-  const standardMatch = trimmed.match(/^(OP|ST|EB|PRB)-?(\d{1,2})-?(\d{1,3})$/);
-  if (standardMatch) {
-    const prefix = standardMatch[1];
-    const setNum = standardMatch[2].padStart(2, '0');
-    const cardNum = standardMatch[3].padStart(3, '0');
+  const separatedMatch = trimmed.match(/^(OP|ST|EB|PRB)-?(\d{1,2})-(\d{1,3})$/);
+  if (separatedMatch) {
+    const prefix = separatedMatch[1];
+    const setNum = separatedMatch[2].padStart(2, '0');
+    const cardNum = separatedMatch[3].padStart(3, '0');
     return `${prefix}${setNum}-${cardNum}`;
+  }
+  const compactMatch = trimmed.match(/^(OP|ST|EB|PRB)(\d{2})(\d{3})$/);
+  if (compactMatch) {
+    return `${compactMatch[1]}${compactMatch[2]}-${compactMatch[3]}`;
   }
   const promoMatch = trimmed.match(/^P-?(\d{1,3})$/);
   if (promoMatch) {
