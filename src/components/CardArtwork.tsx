@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Layers } from 'lucide-react';
+import { getCardArtworkCandidates } from '../services/optcgService';
 
 interface CardArtworkProps {
   imageUrl: string | null | undefined;
@@ -34,15 +35,29 @@ export function CardArtwork({
   parallelArt,
   className = '',
 }: CardArtworkProps) {
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(
+    () => getCardArtworkCandidates(cardCode, imageUrl),
+    [cardCode, imageUrl],
+  );
+  const [candidateIndex, setCandidateIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
-    setFailed(false);
+    setCandidateIndex(0);
     setLoaded(false);
-  }, [imageUrl]);
+  }, [cardCode, imageUrl]);
 
-  const showImage = Boolean(imageUrl) && !failed;
+  const activeUrl = candidates[candidateIndex] ?? null;
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [activeUrl]);
+
+  const showImage = Boolean(activeUrl);
   const gradient = getGradientForColor(color);
 
   return (
@@ -55,12 +70,17 @@ export function CardArtwork({
             <div className="absolute inset-0 animate-pulse bg-slate-200 dark:bg-slate-800" />
           )}
           <img
-            src={imageUrl || ''}
+            ref={imgRef}
+            key={activeUrl}
+            src={activeUrl || ''}
             alt={`${cardName} (${cardCode}) One Piece TCG card`}
             loading="lazy"
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
-            onError={() => setFailed(true)}
+            onError={() => {
+              setLoaded(false);
+              setCandidateIndex((prev) => prev + 1);
+            }}
             className={`h-full w-full object-cover transition-opacity duration-200 ${
               loaded ? 'opacity-100' : 'opacity-0'
             }`}

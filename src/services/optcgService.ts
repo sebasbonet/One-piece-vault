@@ -106,16 +106,81 @@ function mapRawOptcgCard(raw: Record<string, unknown>): OptcgLookupCard {
   };
 }
 
+const CORP_BLOCKED_HOST_RE = /(^|\.)onepiece-cardgame\.com$/i;
+
 /**
- * Derive official OPTCG CDN artwork URL for cards that don't yet have a stored imageUrl.
- * CardArtwork gracefully falls back to a styled color-coded frame if an image isn't hosted yet.
+ * Ordered browser-safe CDN fallback artwork URLs for a normalized OPTCG card code.
+ * Uses Limitless TCG WebP CDN (fast HTTP/2, supports promos & newest sets) and OPTCG API JPEG.
  */
-export function getOptcgFallbackImageUrl(cardCode: string): string | null {
+export function getOptcgFallbackImageUrls(cardCode: string): string[] {
   const normalized = normalizeCardCode(cardCode);
   if (!/^(OP|ST|EB|PRB)\d{2}-\d{3}$|^P-\d{3}$/.test(normalized)) {
-    return null;
+    return [];
   }
-  return `${OPTCG_DIRECT_BASE}/media/static/Card_Images/${encodeURIComponent(normalized)}.jpg`;
+  const setFolder = normalized.startsWith('P-')
+    ? 'P'
+    : normalized.split('-')[0];
+  const encoded = encodeURIComponent(normalized);
+  return [
+    `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${encodeURIComponent(setFolder)}/${encoded}_EN.webp`,
+    `${OPTCG_DIRECT_BASE}/media/static/Card_Images/${encoded}.jpg`,
+    `https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/one-piece/${encodeURIComponent(setFolder)}/${encoded}_JP.webp`,
+  ];
+}
+
+/**
+ * Derive primary browser-safe CDN artwork URL for cards that don't yet have a stored imageUrl.
+ */
+export function getOptcgFallbackImageUrl(cardCode: string): string | null {
+  return getOptcgFallbackImageUrls(cardCode)[0] ?? null;
+}
+
+/**
+ * Build an ordered list of candidate image URLs to attempt in <img> tags.
+ * Official onepiece-cardgame.com URLs send `Cross-Origin-Resource-Policy: same-site`,
+ * which native Android apps ignore but desktop/mobile browsers block, so we translate
+ * them directly to browser-safe mirrors while preserving alternate-art suffixes.
+ */
+export function getCardArtworkCandidates(
+  cardCode: string,
+  primaryImageUrl?: string | null,
+): string[] {
+  const candidates: string[] = [];
+  const pushUnique = (url: string | null | undefined) => {
+    if (!url) return;
+    const trimmed = url.trim();
+    if (!trimmed || candidates.includes(trimmed)) return;
+    candidates.push(trimmed);
+  };
+
+  if (primaryImageUrl && primaryImageUrl.trim()) {
+    const trimmed = primaryImageUrl.trim();
+    try {
+      const parsed = new URL(trimmed);
+      if (CORP_BLOCKED_HOST_RE.test(parsed.hostname)) {
+        // Preserve parallel-art suffix (e.g. OP18-021_p1.png -> OP18-021_p1.jpg on optcgapi)
+        const fileStem = parsed.pathname
+          .split('/')
+          .pop()
+          ?.replace(/\.(png|jpe?g|webp)$/i, '');
+        if (fileStem && /_p\d+|_r\d+|_aa/i.test(fileStem)) {
+          pushUnique(
+            `${OPTCG_DIRECT_BASE}/media/static/Card_Images/${encodeURIComponent(fileStem)}.jpg`,
+          );
+        }
+      } else {
+        pushUnique(trimmed);
+      }
+    } catch {
+      // Ignore malformed URLs and rely on cardCode fallbacks
+    }
+  }
+
+  for (const fallback of getOptcgFallbackImageUrls(cardCode)) {
+    pushUnique(fallback);
+  }
+
+  return candidates;
 }
 
 async function fetchDirectOptcgJson(

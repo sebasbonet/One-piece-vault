@@ -103,6 +103,7 @@ export function TournamentsView({
   const [selectedBatchId, setSelectedBatchId] = useState<string>('all');
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [leaderFilter, setLeaderFilter] = useState<string>('All');
   const [regionFilter, setRegionFilter] = useState<string>('All');
   const [formatFilter, setFormatFilter] = useState<string>('All');
   const [sortBy, setSortBy] = useState<ArchetypeSortKey>('metaShare');
@@ -496,12 +497,24 @@ export function TournamentsView({
     });
   }, [allGroups, qtyMap]);
 
-  // Apply search filter (matches leader name, leader code, color, or ANY card code inside its lists)
+  // Keep leader dropdown valid when date/region/format scope changes
+  useEffect(() => {
+    if (leaderFilter === 'All') return;
+    const exists = allGroups.some((g) => g.leaderCode === leaderFilter);
+    if (!exists) {
+      setLeaderFilter('All');
+    }
+  }, [allGroups, leaderFilter]);
+
+  // Apply leader dropdown & search filter (matches leader name, leader code, color, or ANY card code inside its lists)
   const filteredGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const compactQ = q.replace(/[^a-z0-9]/g, '');
 
     const matched = groupsWithMatch.filter(({ group }) => {
+      if (leaderFilter !== 'All' && group.leaderCode !== leaderFilter) {
+        return false;
+      }
       if (!q) return true;
       const leaderCodeCompact = group.leaderCode.toLowerCase().replace(/[^a-z0-9]/g, '');
       if (
@@ -534,7 +547,7 @@ export function TournamentsView({
       }
       return b.group.count - a.group.count || b.bestMatchPct - a.bestMatchPct;
     });
-  }, [groupsWithMatch, searchQuery, sortBy]);
+  }, [groupsWithMatch, leaderFilter, searchQuery, sortBy]);
 
   // Keep selected leader valid
   useEffect(() => {
@@ -1210,6 +1223,7 @@ export function TournamentsView({
               type="button"
               onClick={() => {
                 if (closestBuild) {
+                  setLeaderFilter('All');
                   handleSelectArchetype(
                     closestBuild.group.leaderCode,
                     closestBuild.bestListIdx,
@@ -1256,6 +1270,28 @@ export function TournamentsView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {allGroups.length > 0 && (
+                <select
+                  aria-label="Filter by leader"
+                  value={leaderFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setLeaderFilter(val);
+                    if (val !== 'All') {
+                      handleSelectArchetype(val, 0);
+                    }
+                  }}
+                  className="min-h-[42px] max-w-full sm:max-w-[260px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-medium text-slate-700 dark:text-slate-200 truncate"
+                >
+                  <option value="All">All Leaders ({allGroups.length})</option>
+                  {allGroups.map((group) => (
+                    <option key={group.leaderCode} value={group.leaderCode}>
+                      {group.leaderName} · {group.leaderCode} ({group.count} · {group.metaSharePercent.toFixed(1)}%)
+                    </option>
+                  ))}
+                </select>
+              )}
+
               {availableRegions.length > 2 && (
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
                   {availableRegions.map((reg) => (
@@ -1308,15 +1344,20 @@ export function TournamentsView({
             <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3">
               <div className="text-sm text-slate-500 dark:text-slate-400">
                 {searchQuery
-                  ? `No tournament decks match "${searchQuery}" in the selected date range.`
-                  : 'No tournament lists match the selected upload date or region filters.'}
+                  ? `No tournament decks match "${searchQuery}" in the selected filters.`
+                  : 'No tournament lists match the selected upload date, leader, or region filters.'}
               </div>
-              {(isDateFilterActive || regionFilter !== 'All' || formatFilter !== 'All' || searchQuery) && (
+              {(isDateFilterActive ||
+                leaderFilter !== 'All' ||
+                regionFilter !== 'All' ||
+                formatFilter !== 'All' ||
+                searchQuery) && (
                 <button
                   type="button"
                   onClick={() => {
                     setDatePreset('all');
                     setSelectedBatchId('all');
+                    setLeaderFilter('All');
                     setRegionFilter('All');
                     setFormatFilter('All');
                     setSearchQuery('');
