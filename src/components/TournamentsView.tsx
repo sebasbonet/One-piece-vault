@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BarChart3,
   BookmarkPlus,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Copy,
   Database,
@@ -54,6 +57,7 @@ interface TournamentsViewProps {
 }
 
 type ArchetypeSortKey = 'metaShare' | 'binderMatch' | 'nameAsc';
+type DeckListSortKey = 'binderMatch' | 'newest';
 type DateRangePreset = 'all' | '7d' | '14d' | '30d' | 'custom';
 
 interface UploadFeedbackState {
@@ -109,7 +113,8 @@ export function TournamentsView({
   const [sortBy, setSortBy] = useState<ArchetypeSortKey>('metaShare');
 
   const [selectedLeaderCode, setSelectedLeaderCode] = useState<string | null>(null);
-  const [selectedListIndex, setSelectedListIndex] = useState(0);
+  const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
+  const [deckListSort, setDeckListSort] = useState<DeckListSortKey>('binderMatch');
   const [detailTab, setDetailTab] = useState<'lists' | 'consensus'>('lists');
   const [cardFilter, setCardFilter] = useState<'all' | 'missing' | 'owned'>('all');
 
@@ -475,15 +480,15 @@ export function TournamentsView({
       let bestMatchPct = 0;
       let bestOwned = 0;
       let bestRequired = 0;
-      let bestListIdx = 0;
+      let bestDeckId: string | null = group.decks[0]?.id ?? null;
 
-      group.decks.forEach((d, idx) => {
+      group.decks.forEach((d) => {
         const own = computeDeckOwnership(d);
         if (own.pct > bestMatchPct || (own.pct === bestMatchPct && own.owned > bestOwned)) {
           bestMatchPct = own.pct;
           bestOwned = own.owned;
           bestRequired = own.required;
-          bestListIdx = idx;
+          bestDeckId = d.id;
         }
       });
 
@@ -492,7 +497,7 @@ export function TournamentsView({
         bestMatchPct,
         bestOwned,
         bestRequired,
-        bestListIdx,
+        bestDeckId,
       };
     });
   }, [allGroups, qtyMap]);
@@ -553,6 +558,7 @@ export function TournamentsView({
   useEffect(() => {
     if (filteredGroups.length === 0) {
       setSelectedLeaderCode(null);
+      setSelectedDeckId(null);
       return;
     }
     const stillExists = filteredGroups.some(
@@ -560,7 +566,7 @@ export function TournamentsView({
     );
     if (!stillExists) {
       setSelectedLeaderCode(filteredGroups[0].group.leaderCode);
-      setSelectedListIndex(0);
+      setSelectedDeckId(null);
     }
   }, [filteredGroups, selectedLeaderCode]);
 
@@ -570,11 +576,119 @@ export function TournamentsView({
     null;
   const activeGroup: LeaderArchetypeGroup | null = activeItem?.group ?? null;
 
-  const safeListIndex =
-    activeGroup && selectedListIndex < activeGroup.decks.length ? selectedListIndex : 0;
-  const activeDeck: UploadedTournamentDeck | null = activeGroup
-    ? activeGroup.decks[safeListIndex] ?? activeGroup.decks[0] ?? null
-    : null;
+  // Consensus lookup map for active leader (to surface flex/tech differences per deck)
+  const activeConsensusMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { inclusionPercent: number; avgQty: number; mostCommonQty: number }
+    >();
+    for (const c of activeGroup?.consensusCards ?? []) {
+      map.set(normalizeCardCode(c.cardCode), {
+        inclusionPercent: c.inclusionPercent,
+        avgQty: c.avgQty,
+        mostCommonQty: c.mostCommonQty,
+      });
+    }
+    return map;
+  }, [activeGroup]);
+
+  // All individual decks for the active leader, enriched with binder match & distinctive tech cards
+  const activeGroupDeckSummaries = useMemo(() => {
+    if (!activeGroup) return [];
+    const leaderCodeNorm = normalizeCardCode(activeGroup.leaderCode);
+
+    const raw = activeGroup.decks.map((deck) => {
+      const own = computeDeckOwnership(deck);
+
+      // Identify the 2-3 most distinctive flex/tech cards that separate this build from other lists
+      const flexCandidates = deck.cards
+        .filter((c) => normalizeCardCode(c.cardCode) !== leaderCodeNorm)
+        .map((c) => {
+          const code = normalizeCardCode(c.cardCode);
+          const stat = activeConsensusMap.get(code);
+          const meta = metaMap.get(code);
+          const name =
+            c.cardName && c.cardName !== code
+              ? c.cardName
+              : meta?.cardName || code;
+          return {
+            code,
+            qty: c.quantity,
+            label: `${c.quantity}x ${name}`,
+            inclusionPercent: stat?.inclusionPercent ?? 100,
+            diffFromCommon: stat ? Math.abs(c.quantity - stat.mostCommonQty) : 0,
+          };
+        });
+
+      const lowInclusionTechs = flexCandidates
+        .filter((c) => c.inclusionPercent < 80)
+        .sort((a, b) => a.inclusionPercent - b.inclusionPercent || b.qty - a.qty)
+        .slice(0, 3);
+
+      const distinctiveTechs =
+        lowInclusionTechs.length > 0
+          ? lowInclusionTechs
+          : flexCandidates
+              .filter((c) => c.diffFromCommon > 0)
+              .sort((a, b) => b.diffFromCommon - a.diffFromCommon || a.inclusionPercent - b.inclusionPercent)
+              .slice(0, 3);
+
+      return {
+        deck,
+        own,
+        distinctiveTechs,
+      };
+    });
+
+    const maxPct = raw.reduce((best, item) => Math.max(best, item.own.pct), 0);
+
+    const sorted = [...raw].sort((a, b) => {
+      if (deckListSort === 'newest') {
+        const dateCmp = (b.deck.uploadDate || '').localeCompare(a.deck.uploadDate || '');
+        if (dateCmp !== 0) return dateCmp;
+        return b.own.pct - a.own.pct || b.own.owned - a.own.owned;
+      }
+      return (
+        b.own.pct - a.own.pct ||
+        b.own.owned - a.own.owned ||
+        (b.deck.uploadDate || '').localeCompare(a.deck.uploadDate || '')
+      );
+    });
+
+    return sorted.map((item, idx) => ({
+      ...item,
+      displayNumber: idx + 1,
+      isBestMatch: sorted.length > 1 && item.own.pct === maxPct,
+    }));
+  }, [activeGroup, activeConsensusMap, qtyMap, metaMap, deckListSort]);
+
+  // Keep selectedDeckId valid within activeGroupDeckSummaries
+  useEffect(() => {
+    if (activeGroupDeckSummaries.length === 0) {
+      setSelectedDeckId(null);
+      return;
+    }
+    const stillExists = activeGroupDeckSummaries.some(
+      (item) => item.deck.id === selectedDeckId,
+    );
+    if (!stillExists) {
+      setSelectedDeckId(activeGroupDeckSummaries[0].deck.id);
+    }
+  }, [activeGroupDeckSummaries, selectedDeckId]);
+
+  const activeDeckSummary =
+    activeGroupDeckSummaries.find((item) => item.deck.id === selectedDeckId) ??
+    activeGroupDeckSummaries[0] ??
+    null;
+  const activeDeck: UploadedTournamentDeck | null = activeDeckSummary?.deck ?? null;
+  const activeDeckNumber = activeDeckSummary?.displayNumber ?? 1;
+
+  // Expand all individual decks into the left column whenever focused on a single leader with >1 deck
+  const singleLeaderExpanded = Boolean(
+    activeGroup &&
+      (leaderFilter !== 'All' || filteredGroups.length === 1) &&
+      activeGroupDeckSummaries.length > 1,
+  );
 
   // Closest binder build across all scoped groups for KPI strip
   const closestBuild = useMemo(() => {
@@ -586,9 +700,9 @@ export function TournamentsView({
 
   const topArchetype = allGroups[0] ?? null;
 
-  const handleSelectArchetype = (leaderCode: string, listIndex = 0) => {
+  const handleSelectArchetype = (leaderCode: string, preferredDeckId: string | null = null) => {
     setSelectedLeaderCode(leaderCode);
-    setSelectedListIndex(listIndex);
+    setSelectedDeckId(preferredDeckId);
     setCardFilter('all');
   };
 
@@ -642,6 +756,7 @@ export function TournamentsView({
             ? entry.cardName
             : meta?.cardName || code;
         const img = meta?.imageUrl ?? getOptcgFallbackImageUrl(code);
+        const inclusionPercent = activeConsensusMap.get(code)?.inclusionPercent ?? 100;
         return {
           code,
           cardName: displayName,
@@ -652,6 +767,7 @@ export function TournamentsView({
           color: meta?.color || activeGroup.colors,
           cardType: meta?.cardType || (code === activeGroup.leaderCode ? 'Leader' : undefined),
           isLeader: code === activeGroup.leaderCode,
+          inclusionPercent,
         };
       })
       .filter((row) => {
@@ -659,7 +775,7 @@ export function TournamentsView({
         if (cardFilter === 'owned') return row.missing === 0;
         return true;
       });
-  }, [activeDeck, activeGroup, qtyMap, metaMap, cardFilter]);
+  }, [activeDeck, activeGroup, activeConsensusMap, qtyMap, metaMap, cardFilter]);
 
   const activeDeckStats = useMemo(() => {
     if (!activeDeck) return { required: 0, owned: 0, missing: 0, pct: 0, missingDistinct: 0 };
@@ -1226,7 +1342,7 @@ export function TournamentsView({
                   setLeaderFilter('All');
                   handleSelectArchetype(
                     closestBuild.group.leaderCode,
-                    closestBuild.bestListIdx,
+                    closestBuild.bestDeckId,
                   );
                 }
               }}
@@ -1278,7 +1394,7 @@ export function TournamentsView({
                     const val = e.target.value;
                     setLeaderFilter(val);
                     if (val !== 'All') {
-                      handleSelectArchetype(val, 0);
+                      handleSelectArchetype(val, null);
                     }
                   }}
                   className="min-h-[42px] max-w-full sm:max-w-[260px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-xs font-medium text-slate-700 dark:text-slate-200 truncate"
@@ -1370,86 +1486,271 @@ export function TournamentsView({
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Left Column: Leader Archetypes Leaderboard */}
+              {/* Left Column: Either Individual Decks for Focused Leader OR Leader Archetypes Leaderboard */}
               <div className="lg:col-span-5 space-y-2.5">
-                {filteredGroups.map(({ group, bestMatchPct, bestOwned, bestRequired }) => {
-                  const isSelected = activeGroup?.leaderCode === group.leaderCode;
-                  const leaderImg =
-                    metaMap.get(group.leaderCode)?.imageUrl ??
-                    getOptcgFallbackImageUrl(group.leaderCode);
+                {singleLeaderExpanded && activeGroup ? (
+                  <>
+                    {/* Focused Leader Summary Header */}
+                    <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        {leaderFilter !== 'All' ? (
+                          <button
+                            type="button"
+                            onClick={() => setLeaderFilter('All')}
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#C81E2B] dark:hover:text-rose-400"
+                          >
+                            <ArrowLeft className="w-3.5 h-3.5" />
+                            <span>All Leaders ({allGroups.length})</span>
+                          </button>
+                        ) : (
+                          <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
+                            Tier {activeGroup.tier} · {activeGroup.metaSharePercent.toFixed(1)}% meta
+                          </span>
+                        )}
 
-                  return (
-                    <button
-                      key={group.leaderCode}
-                      type="button"
-                      onClick={() => handleSelectArchetype(group.leaderCode, 0)}
-                      className={`w-full text-left flex gap-3.5 p-3.5 rounded-2xl border transition-colors ${
-                        isSelected
-                          ? 'bg-white dark:bg-[#131A29] border-[#C81E2B] ring-1 ring-[#C81E2B]/25'
-                          : 'bg-white dark:bg-[#131A29] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="w-14 shrink-0">
-                        <CardArtwork
-                          imageUrl={leaderImg}
-                          cardCode={group.leaderCode}
-                          cardName={group.leaderName}
-                          color={group.colors}
-                          rarity="L"
-                          className="rounded-lg"
-                        />
+                        <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setDeckListSort('binderMatch')}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                              deckListSort === 'binderMatch'
+                                ? 'bg-white dark:bg-[#131A29] text-slate-900 dark:text-white shadow-xs'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            Best Match
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeckListSort('newest')}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                              deckListSort === 'newest'
+                                ? 'bg-white dark:bg-[#131A29] text-slate-900 dark:text-white shadow-xs'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                            }`}
+                          >
+                            Newest
+                          </button>
+                        </div>
                       </div>
 
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
-                            Tier {group.tier} · {group.formatTags[0] || 'OPTCG'}
-                          </span>
-                          <span className="font-mono tabular-nums font-semibold text-[#C81E2B]">
-                            {group.metaSharePercent.toFixed(1)}% ({group.count})
-                          </span>
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 shrink-0">
+                          <CardArtwork
+                            imageUrl={
+                              metaMap.get(activeGroup.leaderCode)?.imageUrl ??
+                              getOptcgFallbackImageUrl(activeGroup.leaderCode)
+                            }
+                            cardCode={activeGroup.leaderCode}
+                            cardName={activeGroup.leaderName}
+                            color={activeGroup.colors}
+                            rarity="L"
+                            className="rounded-lg"
+                          />
                         </div>
-
-                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
-                          {group.leaderName}
-                        </h3>
-
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
-                          {group.leaderCode} · {group.colors}
+                        <div className="min-w-0">
+                          <div className="font-display text-base font-bold text-slate-900 dark:text-white truncate">
+                            {activeGroup.leaderName}
+                          </div>
+                          <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                            {activeGroup.leaderCode} · {activeGroupDeckSummaries.length} decks to compare
+                          </div>
                         </div>
+                      </div>
+                    </div>
 
-                        <div className="pt-1 space-y-1">
-                          <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                bestMatchPct === 100
-                                  ? 'bg-emerald-600'
-                                  : bestMatchPct >= 75
-                                    ? 'bg-emerald-500'
-                                    : 'bg-[#C81E2B]'
+                    {/* Every Individual Deck for this Leader */}
+                    <div className="space-y-2">
+                      {activeGroupDeckSummaries.map(
+                        ({ deck, own, distinctiveTechs, displayNumber, isBestMatch }) => {
+                          const isSelectedDeck = activeDeck?.id === deck.id;
+                          return (
+                            <button
+                              key={deck.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedDeckId(deck.id);
+                                setDetailTab('lists');
+                                setCardFilter('all');
+                              }}
+                              className={`w-full text-left p-3.5 rounded-2xl border transition-colors space-y-2 ${
+                                isSelectedDeck
+                                  ? 'bg-white dark:bg-[#131A29] border-[#C81E2B] ring-1 ring-[#C81E2B]/25'
+                                  : 'bg-white dark:bg-[#131A29] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                               }`}
-                              style={{ width: `${bestMatchPct}%` }}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                    Deck #{displayNumber}
+                                  </span>
+                                  <span className="text-slate-400">·</span>
+                                  <span className="font-mono text-slate-600 dark:text-slate-300">
+                                    {deck.region} · {deck.formatTag}
+                                  </span>
+                                  {isBestMatch && (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold whitespace-nowrap">
+                                      Best Match
+                                    </span>
+                                  )}
+                                </div>
+                                {deck.uploadDate && (
+                                  <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                                    {formatDisplayDate(deck.uploadDate)}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="space-y-1">
+                                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      own.pct === 100
+                                        ? 'bg-emerald-600'
+                                        : own.pct >= 75
+                                          ? 'bg-emerald-500'
+                                          : 'bg-[#C81E2B]'
+                                    }`}
+                                    style={{ width: `${own.pct}%` }}
+                                  />
+                                </div>
+                                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                  <span>
+                                    Own {own.owned}/{own.required}
+                                    {own.missing > 0 ? ` · Need ${own.missing}` : ' · Complete'}
+                                  </span>
+                                  <span
+                                    className={
+                                      own.pct >= 80
+                                        ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                        : 'font-semibold text-slate-700 dark:text-slate-200'
+                                    }
+                                  >
+                                    {own.pct}%
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {distinctiveTechs.length > 0 ? (
+                                  <>
+                                    <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                      Techs:{' '}
+                                    </span>
+                                    <span>
+                                      {distinctiveTechs.map((t) => t.label).join(', ')}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span>Standard core build</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  filteredGroups.map(({ group, bestMatchPct, bestOwned, bestRequired }) => {
+                    const isSelected = activeGroup?.leaderCode === group.leaderCode;
+                    const leaderImg =
+                      metaMap.get(group.leaderCode)?.imageUrl ??
+                      getOptcgFallbackImageUrl(group.leaderCode);
+
+                    return (
+                      <div
+                        key={group.leaderCode}
+                        className={`rounded-2xl border transition-colors overflow-hidden ${
+                          isSelected
+                            ? 'bg-white dark:bg-[#131A29] border-[#C81E2B] ring-1 ring-[#C81E2B]/25'
+                            : 'bg-white dark:bg-[#131A29] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectArchetype(group.leaderCode, null)}
+                          className="w-full text-left flex gap-3.5 p-3.5"
+                        >
+                          <div className="w-14 shrink-0">
+                            <CardArtwork
+                              imageUrl={leaderImg}
+                              cardCode={group.leaderCode}
+                              cardName={group.leaderName}
+                              color={group.colors}
+                              rarity="L"
+                              className="rounded-lg"
                             />
                           </div>
-                          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                            <span>
-                              Best binder match: {bestOwned}/{bestRequired}
-                            </span>
-                            <span
-                              className={
-                                bestMatchPct >= 80
-                                  ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
-                                  : ''
-                              }
-                            >
-                              {bestMatchPct}%
-                            </span>
+
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-mono font-semibold text-slate-700 dark:text-slate-300">
+                                Tier {group.tier} · {group.formatTags[0] || 'OPTCG'}
+                              </span>
+                              <span className="font-mono tabular-nums font-semibold text-[#C81E2B]">
+                                {group.metaSharePercent.toFixed(1)}% ({group.count})
+                              </span>
+                            </div>
+
+                            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
+                              {group.leaderName}
+                            </h3>
+
+                            <div className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
+                              {group.leaderCode} · {group.colors}
+                            </div>
+
+                            <div className="pt-1 space-y-1">
+                              <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    bestMatchPct === 100
+                                      ? 'bg-emerald-600'
+                                      : bestMatchPct >= 75
+                                        ? 'bg-emerald-500'
+                                        : 'bg-[#C81E2B]'
+                                  }`}
+                                  style={{ width: `${bestMatchPct}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                <span>
+                                  Best binder match: {bestOwned}/{bestRequired}
+                                </span>
+                                <span
+                                  className={
+                                    bestMatchPct >= 80
+                                      ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                                      : ''
+                                  }
+                                >
+                                  {bestMatchPct}%
+                                </span>
+                              </div>
+                            </div>
                           </div>
-                        </div>
+                        </button>
+
+                        {isSelected && group.count > 1 && (
+                          <div className="px-3.5 pb-3 pt-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLeaderFilter(group.leaderCode);
+                                handleSelectArchetype(group.leaderCode, selectedDeckId);
+                              }}
+                              className="w-full min-h-[34px] px-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100/80 dark:hover:bg-rose-950/50 text-[#C81E2B] dark:text-rose-300 text-xs font-semibold flex items-center justify-between transition-colors"
+                            >
+                              <span>Compare all {group.count} {group.leaderName} decks</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </button>
-                  );
-                })}
+                    );
+                  })
+                )}
               </div>
 
               {/* Right Column: Active Archetype & Decklist Breakdown */}
@@ -1529,7 +1830,7 @@ export function TournamentsView({
                                 ? 'Saving...'
                                 : alreadySaved
                                   ? 'Saved to My Decks'
-                                  : `Save List #${safeListIndex + 1} to My Decks`}
+                                  : `Save Deck #${activeDeckNumber} to My Decks`}
                             </span>
                           </button>
                         );
@@ -1632,51 +1933,149 @@ export function TournamentsView({
                       )}
                     </div>
 
-                    {/* Individual list selector strip (when archetype has multiple lists) */}
-                    {detailTab === 'lists' && activeGroup.decks.length > 1 && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                        {activeGroup.decks.map((d, idx) => {
-                          const own = computeDeckOwnership(d);
-                          const active = idx === safeListIndex;
-                          return (
-                            <button
-                              key={d.id}
-                              type="button"
-                              onClick={() => setSelectedListIndex(idx)}
-                              title={
-                                d.uploadDate
-                                  ? `Uploaded ${formatDisplayDate(d.uploadDate)}${d.sourceFileName ? ` (${d.sourceFileName})` : ''}`
-                                  : undefined
-                              }
-                              className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 border ${
-                                active
-                                  ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white font-semibold'
-                                  : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
-                              }`}
-                            >
-                              #{idx + 1} · {d.region} · {own.pct}%
-                              {d.uploadDate ? ` · ${d.uploadDate.slice(5)}` : ''}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    {/* Multi-Deck Wrapping Comparison Grid (when browsing All Leaders) */}
+                    {detailTab === 'lists' &&
+                      activeGroupDeckSummaries.length > 1 &&
+                      !singleLeaderExpanded && (
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200">
+                              All {activeGroupDeckSummaries.length} Decks for {activeGroup.leaderName}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <div className="inline-flex rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setDeckListSort('binderMatch')}
+                                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                                    deckListSort === 'binderMatch'
+                                      ? 'bg-white dark:bg-[#131A29] text-slate-900 dark:text-white shadow-xs'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  Best Match
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeckListSort('newest')}
+                                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                                    deckListSort === 'newest'
+                                      ? 'bg-white dark:bg-[#131A29] text-slate-900 dark:text-white shadow-xs'
+                                      : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  Newest
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-0.5">
+                            {activeGroupDeckSummaries.map(
+                              ({ deck, own, distinctiveTechs, displayNumber, isBestMatch }) => {
+                                const active = deck.id === activeDeck.id;
+                                return (
+                                  <button
+                                    key={deck.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedDeckId(deck.id);
+                                      setCardFilter('all');
+                                    }}
+                                    className={`text-left p-2.5 rounded-xl border transition-colors space-y-1 ${
+                                      active
+                                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+                                        : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums">
+                                      <span className="font-semibold truncate">
+                                        #{displayNumber} · {deck.region}
+                                        {deck.uploadDate ? ` · ${deck.uploadDate.slice(5)}` : ''}
+                                      </span>
+                                      <span
+                                        className={`font-semibold shrink-0 ${
+                                          active
+                                            ? 'text-emerald-300 dark:text-emerald-700'
+                                            : isBestMatch || own.pct >= 80
+                                              ? 'text-emerald-700 dark:text-emerald-400'
+                                              : ''
+                                        }`}
+                                      >
+                                        {own.pct}% ({own.owned}/{own.required})
+                                      </span>
+                                    </div>
+                                    <div
+                                      className={`text-[11px] truncate ${
+                                        active
+                                          ? 'text-slate-300 dark:text-slate-600'
+                                          : 'text-slate-500 dark:text-slate-400'
+                                      }`}
+                                    >
+                                      {distinctiveTechs.length > 0
+                                        ? `Techs: ${distinctiveTechs.map((t) => t.label).join(', ')}`
+                                        : 'Standard core build'}
+                                    </div>
+                                  </button>
+                                );
+                              },
+                            )}
+                          </div>
+                        </div>
+                      )}
                   </div>
 
                   {/* Detail Body: Either Exact Decklist OR Core & Techs Consensus */}
                   {detailTab === 'lists' ? (
                     <>
                       <div className="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
-                        <span className="font-medium">
-                          List #{safeListIndex + 1} · {activeDeck.region} · {activeDeck.formatTag}
-                          {activeDeck.uploadDate
-                            ? ` · Uploaded ${formatDisplayDate(activeDeck.uploadDate)}`
-                            : ''}
-                        </span>
-                        <span className="font-mono tabular-nums">
-                          Binder: {activeDeckStats.owned}/{activeDeckStats.required} ({activeDeckStats.pct}%)
-                          {activeDeckStats.missing > 0 ? ` · Need ${activeDeckStats.missing}` : ' · Complete'}
-                        </span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-slate-800 dark:text-slate-100">
+                            Deck #{activeDeckNumber} of {activeGroupDeckSummaries.length} · {activeDeck.region} · {activeDeck.formatTag}
+                          </span>
+                          {activeDeck.uploadDate && (
+                            <span className="text-slate-500 dark:text-slate-400">
+                              · Uploaded {formatDisplayDate(activeDeck.uploadDate)}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono tabular-nums">
+                            Binder: {activeDeckStats.owned}/{activeDeckStats.required} ({activeDeckStats.pct}%)
+                            {activeDeckStats.missing > 0 ? ` · Need ${activeDeckStats.missing}` : ' · Complete'}
+                          </span>
+                          {activeGroupDeckSummaries.length > 1 && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label="Previous deck"
+                                onClick={() => {
+                                  const idx = activeDeckNumber - 1;
+                                  const prevIdx =
+                                    (idx - 1 + activeGroupDeckSummaries.length) %
+                                    activeGroupDeckSummaries.length;
+                                  setSelectedDeckId(activeGroupDeckSummaries[prevIdx].deck.id);
+                                }}
+                                className="min-h-[28px] min-w-[28px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Next deck"
+                                onClick={() => {
+                                  const idx = activeDeckNumber - 1;
+                                  const nextIdx = (idx + 1) % activeGroupDeckSummaries.length;
+                                  setSelectedDeckId(activeGroupDeckSummaries[nextIdx].deck.id);
+                                }}
+                                className="min-h-[28px] min-w-[28px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A29] flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -1710,7 +2109,7 @@ export function TournamentsView({
                                 />
                               </button>
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs">
+                                <div className="flex items-center gap-1.5 text-xs flex-wrap">
                                   <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white">
                                     {row.quantity}x
                                   </span>
@@ -1719,6 +2118,20 @@ export function TournamentsView({
                                   </span>
                                   {row.cardType && (
                                     <span className="text-slate-400">· {row.cardType}</span>
+                                  )}
+                                  {activeGroup.count > 1 && !row.isLeader && (
+                                    <span
+                                      className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                                        row.inclusionPercent >= 80
+                                          ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                          : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold'
+                                      }`}
+                                      title={`Played in ${row.inclusionPercent}% of ${activeGroup.leaderName} decks`}
+                                    >
+                                      {row.inclusionPercent >= 80
+                                        ? `${row.inclusionPercent}% core`
+                                        : `${row.inclusionPercent}% tech`}
+                                    </span>
                                   )}
                                 </div>
                                 <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
