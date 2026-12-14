@@ -286,3 +286,45 @@ export async function searchOptcgApi(
 
   return searchDirectOptcgApi(trimmed, signal);
 }
+
+/**
+ * Look up a single card by reference number (e.g. "OP18-022", "op09 081").
+ * Prefers exact cardCode matches, Leader type when requested, and base printing over parallel art.
+ */
+export async function lookupOptcgCardByCode(
+  rawCode: string,
+  options?: { preferLeader?: boolean; signal?: AbortSignal },
+): Promise<OptcgLookupCard | null> {
+  const normalized = normalizeCardCode(rawCode);
+  if (!normalized) return null;
+
+  try {
+    const data = await searchOptcgApi(normalized, options?.signal);
+    if (!data.results.length) return null;
+
+    const exactMatches = data.results.filter(
+      (c) => normalizeCardCode(c.cardCode) === normalized,
+    );
+    const pool = exactMatches.length > 0 ? exactMatches : data.results;
+
+    const sorted = [...pool].sort((a, b) => {
+      if (options?.preferLeader) {
+        const aLeader = a.cardType === 'Leader' ? 0 : 1;
+        const bLeader = b.cardType === 'Leader' ? 0 : 1;
+        if (aLeader !== bLeader) return aLeader - bLeader;
+      }
+      const aAlt = a.parallelArt ? 1 : 0;
+      const bAlt = b.parallelArt ? 1 : 0;
+      if (aAlt !== bAlt) return aAlt - bAlt;
+      const aImg = a.imageUrl ? 0 : 1;
+      const bImg = b.imageUrl ? 0 : 1;
+      return aImg - bImg;
+    });
+
+    return sorted[0] ?? null;
+  } catch (err) {
+    if ((err as { name?: string })?.name === 'AbortError') throw err;
+    return null;
+  }
+}
+

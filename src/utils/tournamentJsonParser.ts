@@ -41,6 +41,10 @@ export interface UploadedTournamentDeck {
   placement: string;
   deckString: string;
   cards: DeckCardEntry[];
+  uploadBatchId?: string;
+  uploadDate?: string; // YYYY-MM-DD (local date)
+  uploadedAt?: string; // ISO timestamp
+  sourceFileName?: string;
 }
 
 export interface ConsensusCardStat {
@@ -74,10 +78,397 @@ export interface StoredTournamentDataset {
   decks: UploadedTournamentDeck[];
 }
 
+export interface StoredTournamentBatch {
+  id: string;
+  fileName: string;
+  uploadDate: string; // YYYY-MM-DD
+  uploadedAt: string; // ISO timestamp
+  isDefaultSample?: boolean;
+  totalInFile: number;
+  addedCount: number;
+  skippedDuplicates: number;
+  decks: UploadedTournamentDeck[];
+}
+
+export interface StoredTournamentDatabase {
+  version: 2;
+  batches: StoredTournamentBatch[];
+}
+
 export const TOURNAMENT_STORAGE_KEY = 'glv_uploaded_tournaments_v1';
+export const TOURNAMENT_DB_STORAGE_KEY = 'glv_uploaded_tournaments_v2';
 export const DEFAULT_TOURNAMENT_JSON_URL =
   '/assets/aistudio/gumgum_last_14_days_v1_efee6315.json';
 export const DEFAULT_TOURNAMENT_FILE_NAME = 'gumgum_last_14_days_v1.json';
+
+const IDB_NAME = 'glv_tournament_meta_db';
+const IDB_STORE = 'kv';
+const IDB_KEY = 'tournament_database_v2';
+
+export function getLocalTodayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function normalizeDateString(raw?: string | null): string {
+  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return raw.trim();
+  }
+  return getLocalTodayDateString();
+}
+
+export function isoToLocalDateString(iso?: string | null): string {
+  if (!iso) return getLocalTodayDateString();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso.trim())) return iso.trim();
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return getLocalTodayDateString();
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatDisplayDate(yyyyMmDd?: string | null): string {
+  if (!yyyyMmDd) return '';
+  const m = yyyyMmDd.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return yyyyMmDd;
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (Number.isNaN(dt.getTime())) return yyyyMmDd;
+  return dt.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function getDateDaysAgoString(daysAgo: number): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() - Math.max(0, daysAgo));
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function computeDeckDedupeKey(deck: UploadedTournamentDeck): string {
+  const normalizedUrl = (deck.url || '').trim().toLowerCase().replace(/\/+$/, '');
+  if (normalizedUrl) {
+    return `url:${normalizedUrl}`;
+  }
+  const sortedCards = [...deck.cards]
+    .map((c) => `${normalizeCardCode(c.cardCode)}:${c.quantity}`)
+    .sort()
+    .join(',');
+  return `sig:${normalizeCardCode(deck.leaderCode)}|${deck.region}|${deck.formatTag}|${sortedCards}`;
+}
+
+export function sortBatchesNewestFirst(
+  batches: StoredTournamentBatch[],
+): StoredTournamentBatch[] {
+  return [...batches].sort((a, b) => {
+    if (a.uploadDate !== b.uploadDate) {
+      return b.uploadDate.localeCompare(a.uploadDate);
+    }
+    return b.uploadedAt.localeCompare(a.uploadedAt);
+  });
+}
+
+export function mergeTournamentBatch(
+  currentDb: StoredTournamentDatabase | null,
+  incomingDecks: UploadedTournamentDeck[],
+  options: {
+    fileName: string;
+    uploadDate?: string;
+    uploadedAt?: string;
+    isDefaultSample?: boolean;
+  },
+): {
+  db: StoredTournamentDatabase;
+  batch: StoredTournamentBatch | null;
+  addedCount: number;
+  skippedDuplicates: number;
+  replacedSample: boolean;
+} {
+  const existingBatches = currentDb?.batches ?? [];
+  const onlySamplePresent =
+    !options.isDefaultSample &&
+    existingBatches.length > 0 &&
+    existingBatches.every((b) => Boolean(b.isDefaultSample));
+
+  const keptBatches = onlySamplePresent ? [] : existingBatches;
+
+  const existingKeys = new Set<string>();
+  for (const batch of keptBatches) {
+    for (const d of batch.decks) {
+      existingKeys.add(computeDeckDedupeKey(d));
+    }
+  }
+
+  const uploadDate = normalizeDateString(options.uploadDate);
+  const uploadedAt = options.uploadedAt || new Date().toISOString();
+  const batchId = `batch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+  const addedDecks: UploadedTournamentDeck[] = [];
+  let skippedDuplicates = 0;
+
+  for (let i = 0; i < incomingDecks.length; i++) {
+    const deck = incomingDecks[i];
+    const key = computeDeckDedupeKey(deck);
+    if (existingKeys.has(key)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    existingKeys.add(key);
+    addedDecks.push({
+      ...deck,
+      id: `${batchId}-${deck.leaderCode}-${i}`,
+      uploadBatchId: batchId,
+      uploadDate,
+      uploadedAt,
+      sourceFileName: options.fileName,
+    });
+  }
+
+  if (addedDecks.length === 0) {
+    return {
+      db: {
+        version: 2,
+        batches: sortBatchesNewestFirst(keptBatches),
+      },
+      batch: null,
+      addedCount: 0,
+      skippedDuplicates,
+      replacedSample: false,
+    };
+  }
+
+  const newBatch: StoredTournamentBatch = {
+    id: batchId,
+    fileName: options.fileName,
+    uploadDate,
+    uploadedAt,
+    isDefaultSample: Boolean(options.isDefaultSample),
+    totalInFile: incomingDecks.length,
+    addedCount: addedDecks.length,
+    skippedDuplicates,
+    decks: addedDecks,
+  };
+
+  return {
+    db: {
+      version: 2,
+      batches: sortBatchesNewestFirst([newBatch, ...keptBatches]),
+    },
+    batch: newBatch,
+    addedCount: addedDecks.length,
+    skippedDuplicates,
+    replacedSample: onlySamplePresent,
+  };
+}
+
+export function updateBatchUploadDate(
+  db: StoredTournamentDatabase,
+  batchId: string,
+  nextDate: string,
+): StoredTournamentDatabase {
+  const normalizedDate = normalizeDateString(nextDate);
+  const nextBatches = db.batches.map((b) => {
+    if (b.id !== batchId) return b;
+    return {
+      ...b,
+      uploadDate: normalizedDate,
+      decks: b.decks.map((d) => ({ ...d, uploadDate: normalizedDate })),
+    };
+  });
+  return {
+    version: 2,
+    batches: sortBatchesNewestFirst(nextBatches),
+  };
+}
+
+export function removeBatchFromDatabase(
+  db: StoredTournamentDatabase,
+  batchId: string,
+): StoredTournamentDatabase {
+  return {
+    version: 2,
+    batches: db.batches.filter((b) => b.id !== batchId),
+  };
+}
+
+export function flattenDatabaseDecks(
+  db: StoredTournamentDatabase | null,
+): UploadedTournamentDeck[] {
+  if (!db) return [];
+  const all: UploadedTournamentDeck[] = [];
+  for (const batch of db.batches) {
+    for (const d of batch.decks) {
+      all.push({
+        ...d,
+        uploadBatchId: batch.id,
+        uploadDate: batch.uploadDate,
+        uploadedAt: batch.uploadedAt,
+        sourceFileName: batch.fileName,
+      });
+    }
+  }
+  return all;
+}
+
+function openTournamentIdb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbGet<T>(key: string): Promise<T | null> {
+  const db = await openTournamentIdb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve((req.result as T) ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function idbSet<T>(key: string, value: T): Promise<boolean> {
+  const db = await openTournamentIdb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function idbDelete(key: string): Promise<void> {
+  const db = await openTournamentIdb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function isValidV2Database(candidate: unknown): candidate is StoredTournamentDatabase {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const obj = candidate as StoredTournamentDatabase;
+  return obj.version === 2 && Array.isArray(obj.batches);
+}
+
+export async function saveTournamentDatabase(
+  db: StoredTournamentDatabase,
+): Promise<void> {
+  await idbSet(IDB_KEY, db);
+  try {
+    const serialized = JSON.stringify(db);
+    // Keep localStorage mirror only when comfortably under quota; IndexedDB holds full archive
+    if (serialized.length < 2_500_000) {
+      window.localStorage.setItem(TOURNAMENT_DB_STORAGE_KEY, serialized);
+    } else {
+      window.localStorage.removeItem(TOURNAMENT_DB_STORAGE_KEY);
+    }
+    window.localStorage.removeItem(TOURNAMENT_STORAGE_KEY);
+  } catch {
+    // IndexedDB already persisted the growing archive
+  }
+}
+
+export async function loadTournamentDatabase(): Promise<StoredTournamentDatabase | null> {
+  // 1. Primary: IndexedDB
+  const fromIdb = await idbGet<StoredTournamentDatabase>(IDB_KEY);
+  if (isValidV2Database(fromIdb) && fromIdb.batches.length > 0) {
+    return {
+      version: 2,
+      batches: sortBatchesNewestFirst(fromIdb.batches),
+    };
+  }
+
+  // 2. Fallback: v2 localStorage
+  try {
+    const rawV2 = window.localStorage.getItem(TOURNAMENT_DB_STORAGE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (isValidV2Database(parsed) && parsed.batches.length > 0) {
+        const sorted: StoredTournamentDatabase = {
+          version: 2,
+          batches: sortBatchesNewestFirst(parsed.batches),
+        };
+        await idbSet(IDB_KEY, sorted);
+        return sorted;
+      }
+    }
+  } catch {
+    // Ignore corrupt v2 local cache
+  }
+
+  // 3. Automatic migration from legacy v1 single-dataset storage
+  try {
+    const rawV1 = window.localStorage.getItem(TOURNAMENT_STORAGE_KEY);
+    if (rawV1) {
+      const legacy = JSON.parse(rawV1) as StoredTournamentDataset;
+      if (legacy && Array.isArray(legacy.decks) && legacy.decks.length > 0) {
+        const uploadDate = isoToLocalDateString(legacy.uploadedAt);
+        const migrated = mergeTournamentBatch(null, legacy.decks, {
+          fileName: legacy.fileName || 'uploaded_tournaments.json',
+          uploadDate,
+          uploadedAt: legacy.uploadedAt || new Date().toISOString(),
+          isDefaultSample: Boolean(legacy.isDefaultSample),
+        });
+        await saveTournamentDatabase(migrated.db);
+        return migrated.db;
+      }
+    }
+  } catch {
+    // Ignore corrupt v1 local cache
+  }
+
+  return null;
+}
+
+export async function clearTournamentDatabase(): Promise<void> {
+  await idbDelete(IDB_KEY);
+  try {
+    window.localStorage.removeItem(TOURNAMENT_DB_STORAGE_KEY);
+    window.localStorage.removeItem(TOURNAMENT_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
 
 const COLOR_LETTER_MAP: Record<string, string> = {
   R: 'Red',
@@ -499,7 +890,7 @@ export function toTournamentMetaDeck(
     formatTag: deck.formatTag,
     winRatePercent: 55,
     metaSharePercent: group.metaSharePercent,
-    strategy: `${group.count} tournament ${group.count === 1 ? 'list' : 'lists'} (${group.metaSharePercent.toFixed(1)}% share) in uploaded ${deck.formatTag} dataset.${deck.url ? ` Source: ${deck.url}` : ''}`.slice(
+    strategy: `${group.count} tournament ${group.count === 1 ? 'list' : 'lists'} (${group.metaSharePercent.toFixed(1)}% share) in uploaded ${deck.formatTag} dataset${deck.uploadDate ? ` (uploaded ${formatDisplayDate(deck.uploadDate)})` : ''}.${deck.url ? ` Source: ${deck.url}` : ''}`.slice(
       0,
       600,
     ),

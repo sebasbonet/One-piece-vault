@@ -7,15 +7,22 @@ import {
   type OptcgLookupCard,
   type SavedDeck,
   type SavedDeckInput,
+  type VaultCard,
 } from '../types';
-import { getOptcgFallbackImageUrl, searchOptcgApi } from '../services/optcgService';
-import { normalizeCardCode, validateDeckInput } from '../utils/validators';
+import {
+  getOptcgFallbackImageUrl,
+  lookupOptcgCardByCode,
+  searchOptcgApi,
+} from '../services/optcgService';
+import { buildLeaderSuggestions } from '../utils/deckResultsStore';
+import { deriveSetCodeFromCardCode, normalizeCardCode, validateDeckInput } from '../utils/validators';
 import { CardArtwork } from './CardArtwork';
 
 interface DeckFormSheetProps {
   open: boolean;
   mode: 'create' | 'edit';
   initialValue: SavedDeckInput;
+  ownedCards?: VaultCard[];
   existingDeck?: SavedDeck | null;
   onClose: () => void;
   onSubmit: (input: SavedDeckInput) => Promise<void>;
@@ -26,6 +33,7 @@ export function DeckFormSheet({
   open,
   mode,
   initialValue,
+  ownedCards = [],
   existingDeck,
   onClose,
   onSubmit,
@@ -35,6 +43,12 @@ export function DeckFormSheet({
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+
+  // Leader reference auto-pull state
+  const [pullingLeader, setPullingLeader] = useState(false);
+  const [leaderPullStatus, setLeaderPullStatus] = useState<string | null>(null);
+  const [leaderPreviewImage, setLeaderPreviewImage] = useState<string | null>(null);
+  const [manualLeaderOpen, setManualLeaderOpen] = useState(false);
 
   // Quick card lookup inside deck editor
   const [cardSearch, setCardSearch] = useState('');
@@ -48,6 +62,12 @@ export function DeckFormSheet({
       setForm(initialValue);
       setErrorText(null);
       setConfirmDelete(false);
+      setPullingLeader(false);
+      setLeaderPullStatus(null);
+      setLeaderPreviewImage(
+        initialValue.leaderCode ? getOptcgFallbackImageUrl(initialValue.leaderCode) : null,
+      );
+      setManualLeaderOpen(false);
       setCardSearch('');
       setLookupResults([]);
       setImportText('');
@@ -59,6 +79,64 @@ export function DeckFormSheet({
 
   const updateField = <K extends keyof SavedDeckInput>(key: K, value: SavedDeckInput[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handlePullLeaderInfo = async (rawCode?: string) => {
+    const normalized = normalizeCardCode(rawCode ?? form.leaderCode);
+    if (!normalized || pullingLeader) return;
+    setPullingLeader(true);
+    setLeaderPullStatus(null);
+
+    try {
+      // 1. Check user's owned binder first (works for newest sets like OP18 too)
+      const ownedMatch =
+        ownedCards.find(
+          (c) => normalizeCardCode(c.cardCode) === normalized && c.cardType === 'Leader',
+        ) ?? ownedCards.find((c) => normalizeCardCode(c.cardCode) === normalized);
+
+      // 2. Query OPTCG API for official name, colors, set, and artwork
+      const apiHit = await lookupOptcgCardByCode(normalized, { preferLeader: true });
+
+      // 3. Fallback to known meta/tournament leaders
+      const knownMatch = buildLeaderSuggestions(ownedCards, []).find(
+        (s) => normalizeCardCode(s.code) === normalized,
+      );
+
+      const resolvedName =
+        apiHit?.cardName || ownedMatch?.cardName || knownMatch?.name || '';
+      const resolvedColors =
+        apiHit?.color || ownedMatch?.color || knownMatch?.color || '';
+      const resolvedImg =
+        apiHit?.imageUrl ||
+        ownedMatch?.imageUrl ||
+        getOptcgFallbackImageUrl(normalized);
+      const derivedFormat =
+        apiHit?.setCode || ownedMatch?.setCode || deriveSetCodeFromCardCode(normalized);
+
+      if (resolvedName) {
+        setForm((prev) => ({
+          ...prev,
+          leaderCode: normalized,
+          leaderName: resolvedName.slice(0, 100),
+          colors: (resolvedColors || prev.colors || 'Red').slice(0, 40),
+          formatTag: prev.formatTag.trim() ? prev.formatTag : derivedFormat.slice(0, 40),
+        }));
+        setLeaderPreviewImage(resolvedImg);
+        setLeaderPullStatus(
+          `Pulled ${resolvedName}${resolvedColors ? ` · ${resolvedColors}` : ''}`,
+        );
+        setManualLeaderOpen(false);
+      } else {
+        setForm((prev) => ({ ...prev, leaderCode: normalized }));
+        setLeaderPreviewImage(resolvedImg);
+        setLeaderPullStatus(
+          `No catalog match for ${normalized} — enter leader name & colors below.`,
+        );
+        setManualLeaderOpen(true);
+      }
+    } finally {
+      setPullingLeader(false);
+    }
   };
 
   const totalCardCopies = form.cards.reduce((sum, c) => sum + c.quantity, 0);
@@ -279,50 +357,129 @@ export function DeckFormSheet({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Leader Code *
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={24}
-                value={form.leaderCode}
-                onChange={(e) => updateField('leaderCode', e.target.value)}
-                onBlur={() => updateField('leaderCode', normalizeCardCode(form.leaderCode))}
-                placeholder="OP09-081"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
-              />
-            </div>
+            {/* Leader Reference Number auto-pull block */}
+            <div className="sm:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-12 shrink-0">
+                  <CardArtwork
+                    imageUrl={
+                      leaderPreviewImage ||
+                      (form.leaderCode ? getOptcgFallbackImageUrl(form.leaderCode) : null)
+                    }
+                    cardCode={form.leaderCode || 'LEADER'}
+                    cardName={form.leaderName || 'Leader'}
+                    color={form.colors || 'Red'}
+                    rarity="L"
+                    className="rounded-lg"
+                  />
+                </div>
+                <div className="flex-1 min-w-0 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Leader Reference Number *
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      maxLength={24}
+                      value={form.leaderCode}
+                      onChange={(e) => {
+                        updateField('leaderCode', e.target.value);
+                        setLeaderPullStatus(null);
+                      }}
+                      onBlur={() => {
+                        const normalized = normalizeCardCode(form.leaderCode);
+                        if (normalized && normalized !== form.leaderCode) {
+                          updateField('leaderCode', normalized);
+                        }
+                        if (normalized && !form.leaderName.trim()) {
+                          handlePullLeaderInfo(normalized);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handlePullLeaderInfo();
+                        }
+                      }}
+                      placeholder="e.g. OP18-022, OP09-081"
+                      className="flex-1 min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
+                    />
+                    <button
+                      type="button"
+                      disabled={pullingLeader || !form.leaderCode.trim()}
+                      onClick={() => handlePullLeaderInfo()}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 whitespace-nowrap shrink-0"
+                    >
+                      {pullingLeader ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5" />
+                      )}
+                      <span>{pullingLeader ? 'Pulling...' : 'Pull Info'}</span>
+                    </button>
+                  </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Leader Name *
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={100}
-                value={form.leaderName}
-                onChange={(e) => updateField('leaderName', e.target.value)}
-                placeholder="Marshall.D.Teach"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
-              />
-            </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    {form.leaderName ? (
+                      <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                        {form.leaderName}
+                        <span className="text-slate-400 font-normal"> · {form.colors}</span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {leaderPullStatus || 'Enter a leader ref number and tap Pull Info to auto-fill.'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setManualLeaderOpen((v) => !v)}
+                      className="text-[11px] font-medium text-[#C81E2B] hover:underline whitespace-nowrap"
+                    >
+                      {manualLeaderOpen ? 'Hide manual fields' : 'Edit manually'}
+                    </button>
+                  </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Colors *
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={40}
-                value={form.colors}
-                onChange={(e) => updateField('colors', e.target.value)}
-                placeholder="Black"
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
-              />
+                  {leaderPullStatus && form.leaderName && (
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      {leaderPullStatus}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {(manualLeaderOpen || !form.leaderName) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      Leader Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      value={form.leaderName}
+                      onChange={(e) => updateField('leaderName', e.target.value)}
+                      placeholder="Auto-filled from reference number"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      Colors *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={40}
+                      value={form.colors}
+                      onChange={(e) => updateField('colors', e.target.value)}
+                      placeholder="Auto-filled (e.g. Green, Red/Black)"
+                      className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

@@ -31,7 +31,11 @@ import {
   type SavedDeckInput,
   type VaultCard,
 } from '../types';
-import { getOptcgFallbackImageUrl, searchOptcgApi } from '../services/optcgService';
+import {
+  getOptcgFallbackImageUrl,
+  lookupOptcgCardByCode,
+  searchOptcgApi,
+} from '../services/optcgService';
 import {
   buildLeaderSuggestions,
   computeDeckWinRatio,
@@ -45,6 +49,16 @@ import { normalizeCardCode, validateDeckInput } from '../utils/validators';
 import { CardArtwork } from './CardArtwork';
 import { DeckResultsSheet } from './DeckResultsSheet';
 
+export interface QuickVaultAddRequest {
+  cardCode: string;
+  cardName?: string;
+  color?: string;
+  cardType?: string;
+  imageUrl?: string | null;
+  suggestedQuantity?: number;
+  lookupCard?: OptcgLookupCard | null;
+}
+
 interface DecksViewProps {
   userId: string;
   decks: SavedDeck[];
@@ -55,6 +69,7 @@ interface DecksViewProps {
   onDuplicateDeck: (deck: SavedDeck) => Promise<string | null>;
   onDeleteDeck: (deck: SavedDeck) => Promise<void>;
   onQuickLookupCode: (cardCode: string) => void;
+  onAddCardToVault: (req: QuickVaultAddRequest) => Promise<void>;
   onCoachDeck: (deck: SavedDeck) => void;
 }
 
@@ -99,6 +114,7 @@ export function DecksView({
   onDuplicateDeck,
   onDeleteDeck,
   onQuickLookupCode,
+  onAddCardToVault,
   onCoachDeck,
 }: DecksViewProps) {
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
@@ -122,6 +138,17 @@ export function DecksView({
   const [searchingOptcg, setSearchingOptcg] = useState(false);
   const [optcgResults, setOptcgResults] = useState<OptcgLookupCard[]>([]);
   const [pasteText, setPasteText] = useState('');
+
+  // Leader reference auto-pull state (inline leader bar & details panel)
+  const [leaderEditorOpen, setLeaderEditorOpen] = useState(false);
+  const [leaderRefInput, setLeaderRefInput] = useState('');
+  const [pullingLeader, setPullingLeader] = useState(false);
+  const [leaderPullStatus, setLeaderPullStatus] = useState<string | null>(null);
+  const [manualLeaderFieldsOpen, setManualLeaderFieldsOpen] = useState(false);
+  const [pulledLeaderImages, setPulledLeaderImages] = useState<Record<string, string | null>>({});
+
+  // Quick Add-to-Vault loading state by cardCode
+  const [addingToVaultCode, setAddingToVaultCode] = useState<string | null>(null);
 
   // Personal win ratio & tournament match results log (per deck)
   const [resultsMap, setResultsMap] = useState<UserDeckResultsMap>(() =>
@@ -208,6 +235,10 @@ export function DecksView({
       setSaveError(null);
       setConfirmDelete(false);
       setSavedIndicator(false);
+      setLeaderEditorOpen(false);
+      setLeaderRefInput(activeDeck.leaderCode);
+      setLeaderPullStatus(null);
+      setManualLeaderFieldsOpen(false);
     } else if (!dirty && !saving) {
       setDraft(deckToInput(activeDeck));
     }
@@ -262,6 +293,84 @@ export function DecksView({
     setDraft((prev) => (prev ? { ...prev, [key]: value } : prev));
     setDirty(true);
     setSaveError(null);
+  };
+
+  const handlePullLeaderByRef = async (rawCode: string, autoSave = true) => {
+    if (!draft || !activeDeck || pullingLeader) return;
+    const normalized = normalizeCardCode(rawCode);
+    if (!normalized) return;
+
+    setPullingLeader(true);
+    setLeaderPullStatus(null);
+
+    try {
+      // 1. Check user's owned binder (covers brand-new sets like OP18 too)
+      const ownedMeta = ownedIndex.metaMap.get(normalized);
+
+      // 2. Query OPTCG API for official leader name, colors, and artwork
+      const apiHit = await lookupOptcgCardByCode(normalized, { preferLeader: true });
+
+      // 3. Fallback to known meta/tournament leader suggestions
+      const knownMatch = leaderSuggestions.find(
+        (s) => normalizeCardCode(s.code) === normalized,
+      );
+
+      const resolvedName =
+        apiHit?.cardName || ownedMeta?.cardName || knownMatch?.name || '';
+      const resolvedColors =
+        apiHit?.color || ownedMeta?.color || knownMatch?.color || '';
+      const resolvedImg =
+        apiHit?.imageUrl || ownedMeta?.imageUrl || getOptcgFallbackImageUrl(normalized);
+
+      if (resolvedImg) {
+        setPulledLeaderImages((prev) => ({ ...prev, [normalized]: resolvedImg }));
+      }
+
+      if (resolvedName) {
+        const nextDraft: SavedDeckInput = {
+          ...draft,
+          leaderCode: normalized,
+          leaderName: resolvedName.slice(0, 100),
+          colors: (resolvedColors || draft.colors || 'Red').slice(0, 40),
+        };
+        setDraft(nextDraft);
+        setLeaderRefInput(normalized);
+        setLeaderPullStatus(
+          `Pulled ${resolvedName}${resolvedColors ? ` · ${resolvedColors}` : ''}`,
+        );
+        setManualLeaderFieldsOpen(false);
+        if (autoSave) {
+          scheduleAutoSave(activeDeck.id, nextDraft);
+        } else {
+          setDirty(true);
+        }
+      } else {
+        const nextDraft: SavedDeckInput = {
+          ...draft,
+          leaderCode: normalized,
+        };
+        setDraft(nextDraft);
+        setLeaderRefInput(normalized);
+        setLeaderPullStatus(
+          `No catalog match for ${normalized} — edit leader name & colors below.`,
+        );
+        setManualLeaderFieldsOpen(true);
+        setDirty(true);
+      }
+    } finally {
+      setPullingLeader(false);
+    }
+  };
+
+  const handleQuickAddToVault = async (req: QuickVaultAddRequest) => {
+    const code = normalizeCardCode(req.cardCode);
+    if (!code || addingToVaultCode) return;
+    setAddingToVaultCode(code);
+    try {
+      await onAddCardToVault({ ...req, cardCode: code });
+    } finally {
+      setAddingToVaultCode(null);
+    }
   };
 
   const stepCardQuantity = (entryIndex: number, delta: number) => {
@@ -442,7 +551,10 @@ export function DecksView({
     const leaderKey = normalizeCardCode(deckSource.leaderCode);
     const leaderOwned = (ownedIndex.qtyMap.get(leaderKey) ?? 0) >= 1;
     const leaderMeta = ownedIndex.metaMap.get(leaderKey);
-    const leaderImageUrl = leaderMeta?.imageUrl ?? getOptcgFallbackImageUrl(leaderKey);
+    const leaderImageUrl =
+      pulledLeaderImages[leaderKey] ??
+      leaderMeta?.imageUrl ??
+      getOptcgFallbackImageUrl(leaderKey);
     const leaderDisplayName =
       deckSource.leaderName && deckSource.leaderName.toUpperCase() !== leaderKey
         ? deckSource.leaderName
@@ -1013,46 +1125,105 @@ export function DecksView({
                         />
                       </div>
 
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                          Leader Code
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={24}
-                          value={draft.leaderCode}
-                          onChange={(e) => updateMetaField('leaderCode', e.target.value)}
-                          onBlur={() =>
-                            updateMetaField('leaderCode', normalizeCardCode(draft.leaderCode))
-                          }
-                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white"
-                        />
-                      </div>
+                      {/* Leader Reference Number auto-pull block */}
+                      <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3 space-y-2.5">
+                        <div className="flex items-start gap-3">
+                          <div className="w-11 shrink-0">
+                            <CardArtwork
+                              imageUrl={activeReport.leaderImageUrl}
+                              cardCode={draft.leaderCode}
+                              cardName={activeReport.leaderDisplayName}
+                              color={draft.colors}
+                              rarity="L"
+                              className="rounded-lg"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              Leader Reference Number
+                            </label>
+                            <div className="flex gap-2">
+                              <input
+                                type="text"
+                                maxLength={24}
+                                value={draft.leaderCode}
+                                onChange={(e) => {
+                                  updateMetaField('leaderCode', e.target.value);
+                                  setLeaderRefInput(e.target.value);
+                                  setLeaderPullStatus(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handlePullLeaderByRef(draft.leaderCode, false);
+                                  }
+                                }}
+                                placeholder="e.g. OP18-022, OP09-081"
+                                className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono text-slate-900 dark:text-white"
+                              />
+                              <button
+                                type="button"
+                                disabled={pullingLeader || !draft.leaderCode.trim()}
+                                onClick={() => handlePullLeaderByRef(draft.leaderCode, false)}
+                                className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 whitespace-nowrap shrink-0"
+                              >
+                                {pullingLeader ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Search className="w-3.5 h-3.5" />
+                                )}
+                                <span>{pullingLeader ? 'Pulling...' : 'Pull Info'}</span>
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="text-slate-700 dark:text-slate-200 font-medium truncate">
+                                {activeReport.leaderDisplayName}
+                                <span className="text-slate-400 font-normal"> · {draft.colors}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setManualLeaderFieldsOpen((v) => !v)}
+                                className="text-[11px] font-medium text-[#C81E2B] hover:underline whitespace-nowrap"
+                              >
+                                {manualLeaderFieldsOpen ? 'Hide manual fields' : 'Edit manually'}
+                              </button>
+                            </div>
+                            {leaderPullStatus && (
+                              <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                {leaderPullStatus}
+                              </div>
+                            )}
+                          </div>
+                        </div>
 
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                          Leader Name
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={100}
-                          value={draft.leaderName}
-                          onChange={(e) => updateMetaField('leaderName', e.target.value)}
-                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                          Colors
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={40}
-                          value={draft.colors}
-                          onChange={(e) => updateMetaField('colors', e.target.value)}
-                          className="w-full min-h-[42px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white"
-                        />
+                        {manualLeaderFieldsOpen && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                Leader Name
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={100}
+                                value={draft.leaderName}
+                                onChange={(e) => updateMetaField('leaderName', e.target.value)}
+                                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                                Colors
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={40}
+                                value={draft.colors}
+                                onChange={(e) => updateMetaField('colors', e.target.value)}
+                                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white"
+                              />
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div>
@@ -1680,26 +1851,41 @@ export function DecksView({
                                     </div>
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      addOrSetCardInDraft({
-                                        cardCode: c.cardCode,
-                                        cardName: c.cardName,
-                                        cardType: c.cardType,
-                                        cost: c.costOrLife,
-                                        color: c.color,
-                                        imageUrl: c.imageUrl,
-                                      })
-                                    }
-                                    className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold whitespace-nowrap shrink-0"
-                                  >
-                                    {c.cardType === 'Leader'
-                                      ? 'Set Leader'
-                                      : inDeckQty > 0
-                                        ? `+1 (${inDeckQty} in deck)`
-                                        : '+ Add'}
-                                  </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleQuickAddToVault({
+                                          cardCode: c.cardCode,
+                                          lookupCard: c,
+                                          suggestedQuantity: 1,
+                                        })
+                                      }
+                                      className="min-h-[38px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold whitespace-nowrap"
+                                    >
+                                      + Vault
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        addOrSetCardInDraft({
+                                          cardCode: c.cardCode,
+                                          cardName: c.cardName,
+                                          cardType: c.cardType,
+                                          cost: c.costOrLife,
+                                          color: c.color,
+                                          imageUrl: c.imageUrl,
+                                        })
+                                      }
+                                      className="min-h-[38px] px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold whitespace-nowrap"
+                                    >
+                                      {c.cardType === 'Leader'
+                                        ? 'Set Leader'
+                                        : inDeckQty > 0
+                                          ? `+1 (${inDeckQty} in deck)`
+                                          : '+ Deck'}
+                                    </button>
+                                  </div>
                                 </div>
                               );
                             })
@@ -1775,66 +1961,151 @@ export function DecksView({
                 </div>
               )}
 
-              {/* Leader row with small card thumbnail */}
-              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewCard({
-                        entryIndex: -1,
-                        cardCode: draft.leaderCode,
-                        cardName: activeReport.leaderDisplayName,
-                        required: 1,
-                        owned: ownedIndex.qtyMap.get(normalizeCardCode(draft.leaderCode)) ?? 0,
-                        missing: activeReport.leaderOwned ? 0 : 1,
-                        imageUrl: activeReport.leaderImageUrl,
-                        color: draft.colors,
-                        cardType: 'Leader',
-                        rarity: 'L',
-                      })
-                    }
-                    aria-label={`Preview ${activeReport.leaderDisplayName}`}
-                    className="w-11 shrink-0 rounded-lg overflow-hidden hover:opacity-90 transition-opacity focus-visible:ring-2 focus-visible:ring-[#C81E2B]"
-                  >
-                    <CardArtwork
-                      imageUrl={activeReport.leaderImageUrl}
-                      cardCode={draft.leaderCode}
-                      cardName={activeReport.leaderDisplayName}
-                      color={draft.colors}
-                      rarity="L"
-                      className="rounded-lg"
-                    />
-                  </button>
+              {/* Leader row with small card thumbnail + inline reference pull editor + Add to Vault */}
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewCard({
+                          entryIndex: -1,
+                          cardCode: draft.leaderCode,
+                          cardName: activeReport.leaderDisplayName,
+                          required: 1,
+                          owned: ownedIndex.qtyMap.get(normalizeCardCode(draft.leaderCode)) ?? 0,
+                          missing: activeReport.leaderOwned ? 0 : 1,
+                          imageUrl: activeReport.leaderImageUrl,
+                          color: draft.colors,
+                          cardType: 'Leader',
+                          rarity: 'L',
+                        })
+                      }
+                      aria-label={`Preview ${activeReport.leaderDisplayName}`}
+                      className="w-11 shrink-0 rounded-lg overflow-hidden hover:opacity-90 transition-opacity focus-visible:ring-2 focus-visible:ring-[#C81E2B]"
+                    >
+                      <CardArtwork
+                        imageUrl={activeReport.leaderImageUrl}
+                        cardCode={draft.leaderCode}
+                        cardName={activeReport.leaderDisplayName}
+                        color={draft.colors}
+                        rarity="L"
+                        className="rounded-lg"
+                      />
+                    </button>
 
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      Leader · {draft.colors}
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Leader · {draft.colors}
+                      </div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        <span className="font-mono mr-2">{draft.leaderCode}</span>
+                        {activeReport.leaderDisplayName}
+                      </div>
                     </div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      <span className="font-mono mr-2">{draft.leaderCode}</span>
-                      {activeReport.leaderDisplayName}
-                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeaderRefInput(draft.leaderCode);
+                        setLeaderPullStatus(null);
+                        setLeaderEditorOpen((v) => !v);
+                      }}
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                        leaderEditorOpen
+                          ? 'border-[#C81E2B] bg-[#C81E2B]/10 text-[#C81E2B] dark:text-rose-300'
+                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>{leaderEditorOpen ? 'Done' : 'Change'}</span>
+                    </button>
+
+                    {activeReport.leaderOwned ? (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="w-4 h-4" />
+                        Owned
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={addingToVaultCode === normalizeCardCode(draft.leaderCode)}
+                          onClick={() =>
+                            handleQuickAddToVault({
+                              cardCode: draft.leaderCode,
+                              cardName: activeReport.leaderDisplayName,
+                              color: draft.colors,
+                              cardType: 'Leader',
+                              imageUrl: activeReport.leaderImageUrl,
+                              suggestedQuantity: 1,
+                            })
+                          }
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap disabled:opacity-50"
+                        >
+                          {addingToVaultCode === normalizeCardCode(draft.leaderCode) ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Plus className="w-3 h-3" />
+                          )}
+                          <span>Add to Vault</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onQuickLookupCode(draft.leaderCode)}
+                          className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1 hover:bg-amber-100 dark:hover:bg-amber-950/70 whitespace-nowrap"
+                        >
+                          <CircleAlert className="w-3.5 h-3.5" />
+                          <span>Lookup</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {activeReport.leaderOwned ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Owned
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onQuickLookupCode(draft.leaderCode)}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-amber-100 dark:hover:bg-amber-950/70"
-                    >
-                      <CircleAlert className="w-3.5 h-3.5" />
-                      <span>Need 1</span>
-                    </button>
-                  )}
-                </div>
+                {leaderEditorOpen && (
+                  <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={leaderRefInput}
+                        onChange={(e) => {
+                          setLeaderRefInput(e.target.value);
+                          setLeaderPullStatus(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handlePullLeaderByRef(leaderRefInput, true);
+                          }
+                        }}
+                        placeholder="Enter leader reference number (e.g. OP18-022, OP09-081)..."
+                        className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs sm:text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
+                      />
+                      <button
+                        type="button"
+                        disabled={pullingLeader || !leaderRefInput.trim()}
+                        onClick={() => handlePullLeaderByRef(leaderRefInput, true)}
+                        className="min-h-[40px] px-3.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-45 whitespace-nowrap shrink-0"
+                      >
+                        {pullingLeader ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Search className="w-3.5 h-3.5" />
+                        )}
+                        <span>{pullingLeader ? 'Pulling...' : 'Pull Leader'}</span>
+                      </button>
+                    </div>
+                    {leaderPullStatus && (
+                      <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                        {leaderPullStatus}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Filter tabs for deck cards */}
@@ -1915,18 +2186,64 @@ export function DecksView({
                           <div className="text-sm font-medium text-slate-900 dark:text-white truncate">
                             {row.cardName}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-2 text-[11px] font-mono tabular-nums">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-mono tabular-nums">
                             {row.missing === 0 ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                Own {row.owned}/{row.required}
-                              </span>
+                              <>
+                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium">
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  Own {row.owned}/{row.required}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={addingToVaultCode === row.cardCode}
+                                  onClick={() =>
+                                    handleQuickAddToVault({
+                                      cardCode: row.cardCode,
+                                      cardName: row.cardName,
+                                      color: row.color,
+                                      cardType: row.cardType,
+                                      imageUrl: row.imageUrl,
+                                      suggestedQuantity: 1,
+                                    })
+                                  }
+                                  className="text-slate-500 hover:text-[#C81E2B] dark:text-slate-400 dark:hover:text-rose-300 font-sans font-medium inline-flex items-center gap-0.5 disabled:opacity-50"
+                                >
+                                  {addingToVaultCode === row.cardCode ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Plus className="w-3 h-3" />
+                                  )}
+                                  <span>Add to Vault</span>
+                                </button>
+                              </>
                             ) : (
                               <>
                                 <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-medium">
                                   <CircleAlert className="w-3.5 h-3.5 shrink-0" />
                                   Own {row.owned}/{row.required} · Need {row.missing}
                                 </span>
+                                <button
+                                  type="button"
+                                  disabled={addingToVaultCode === row.cardCode}
+                                  onClick={() =>
+                                    handleQuickAddToVault({
+                                      cardCode: row.cardCode,
+                                      cardName: row.cardName,
+                                      color: row.color,
+                                      cardType: row.cardType,
+                                      imageUrl: row.imageUrl,
+                                      suggestedQuantity: row.missing,
+                                    })
+                                  }
+                                  className="text-emerald-700 dark:text-emerald-400 hover:underline font-sans font-semibold inline-flex items-center gap-0.5 disabled:opacity-50"
+                                >
+                                  {addingToVaultCode === row.cardCode ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Plus className="w-3 h-3" />
+                                  )}
+                                  <span>Add to Vault</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => onQuickLookupCode(row.cardCode)}
@@ -2031,18 +2348,45 @@ export function DecksView({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const code = previewCard.cardCode;
-                setPreviewCard(null);
-                onQuickLookupCode(code);
-              }}
-              className="w-full min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
-            >
-              <Search className="w-4 h-4" />
-              <span>Look Up Price & Printings</span>
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={addingToVaultCode === previewCard.cardCode}
+                onClick={() => {
+                  const snap = previewCard;
+                  setPreviewCard(null);
+                  handleQuickAddToVault({
+                    cardCode: snap.cardCode,
+                    cardName: snap.cardName,
+                    color: snap.color,
+                    cardType: snap.cardType,
+                    imageUrl: snap.imageUrl,
+                    suggestedQuantity: snap.missing > 0 ? snap.missing : 1,
+                  });
+                }}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+                <span>
+                  {previewCard.missing > 0
+                    ? `Add ${previewCard.missing}x to Vault`
+                    : 'Add to Vault'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const code = previewCard.cardCode;
+                  setPreviewCard(null);
+                  onQuickLookupCode(code);
+                }}
+                className="w-full min-h-[42px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Search className="w-4 h-4" />
+                <span>Look Up Price &amp; Printings</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookmarkPlus,
+  Calendar,
   Check,
   CheckCircle2,
   CircleAlert,
   Copy,
+  Database,
   ExternalLink,
   FileJson,
   Layers,
@@ -13,6 +15,7 @@ import {
   MessageSquareText,
   RotateCcw,
   Search,
+  Trash2,
   Trophy,
   Upload,
   X,
@@ -23,13 +26,22 @@ import { normalizeCardCode } from '../utils/validators';
 import {
   aggregateTournamentDecks,
   buildOwnedCardMetaLookup,
+  clearTournamentDatabase,
   DEFAULT_TOURNAMENT_FILE_NAME,
   DEFAULT_TOURNAMENT_JSON_URL,
+  flattenDatabaseDecks,
+  formatDisplayDate,
+  getDateDaysAgoString,
+  getLocalTodayDateString,
+  loadTournamentDatabase,
+  mergeTournamentBatch,
   parseTournamentJsonPayload,
+  removeBatchFromDatabase,
+  saveTournamentDatabase,
   toTournamentMetaDeck,
-  TOURNAMENT_STORAGE_KEY,
+  updateBatchUploadDate,
   type LeaderArchetypeGroup,
-  type StoredTournamentDataset,
+  type StoredTournamentDatabase,
   type UploadedTournamentDeck,
 } from '../utils/tournamentJsonParser';
 import { CardArtwork } from './CardArtwork';
@@ -42,6 +54,13 @@ interface TournamentsViewProps {
 }
 
 type ArchetypeSortKey = 'metaShare' | 'binderMatch' | 'nameAsc';
+type DateRangePreset = 'all' | '7d' | '14d' | '30d' | 'custom';
+
+interface UploadFeedbackState {
+  message: string;
+  batchId: string | null;
+  uploadDate: string | null;
+}
 
 interface PreviewCardState {
   cardCode: string;
@@ -57,18 +76,32 @@ export function TournamentsView({
   onCoachMetaDeck,
   onQuickLookupCode,
 }: TournamentsViewProps) {
-  const [dataset, setDataset] = useState<StoredTournamentDataset | null>(null);
+  const [database, setDatabase] = useState<StoredTournamentDatabase | null>(null);
   const [loadingDefault, setLoadingDefault] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [uploadSuccessMsg, setUploadSuccessMsg] = useState<string | null>(null);
+  const [uploadFeedback, setUploadFeedback] = useState<UploadFeedbackState | null>(null);
 
-  // Paste JSON drawer & drag-drop state
+  // Paste JSON, Upload History drawer & upload date state
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  const [uploadsOpen, setUploadsOpen] = useState(false);
+  const [uploadDateInput, setUploadDateInput] = useState<string>(() =>
+    getLocalTodayDateString(),
+  );
+  const [confirmDeleteBatchId, setConfirmDeleteBatchId] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Filtering, sorting & selection
+  // Top date/upload filtering, search, region/format, sorting & selection
+  const [datePreset, setDatePreset] = useState<DateRangePreset>('all');
+  const [customFromDate, setCustomFromDate] = useState<string>(() =>
+    getDateDaysAgoString(14),
+  );
+  const [customToDate, setCustomToDate] = useState<string>(() =>
+    getLocalTodayDateString(),
+  );
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('all');
+
   const [searchQuery, setSearchQuery] = useState('');
   const [regionFilter, setRegionFilter] = useState<string>('All');
   const [formatFilter, setFormatFilter] = useState<string>('All');
@@ -91,7 +124,7 @@ export function TournamentsView({
     [ownedCards],
   );
 
-  // Load saved uploaded JSON from localStorage or fall back to attached sample JSON
+  // Load bundled sample JSON only when no saved archive exists
   const loadBundledDefault = async () => {
     setLoadingDefault(true);
     setErrorText(null);
@@ -107,13 +140,15 @@ export function TournamentsView({
       if (parsed.error || parsed.decks.length === 0) {
         throw new Error(parsed.error || 'Initial tournament JSON is empty.');
       }
-      const next: StoredTournamentDataset = {
+      const merged = mergeTournamentBatch(null, parsed.decks, {
         fileName: DEFAULT_TOURNAMENT_FILE_NAME,
+        uploadDate: getLocalTodayDateString(),
         uploadedAt: new Date().toISOString(),
         isDefaultSample: true,
-        decks: parsed.decks,
-      };
-      setDataset(next);
+      });
+      setDatabase(merged.db);
+      setDatePreset('all');
+      setSelectedBatchId('all');
       setRegionFilter('All');
       setFormatFilter('All');
     } catch (err) {
@@ -129,52 +164,40 @@ export function TournamentsView({
 
   useEffect(() => {
     let mounted = true;
-    try {
-      const raw = window.localStorage.getItem(TOURNAMENT_STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as StoredTournamentDataset;
-        if (saved && Array.isArray(saved.decks) && saved.decks.length > 0) {
+    (async () => {
+      try {
+        const savedDb = await loadTournamentDatabase();
+        if (savedDb && savedDb.batches.length > 0) {
           if (mounted) {
-            setDataset(saved);
+            setDatabase(savedDb);
             setLoadingDefault(false);
           }
           return;
         }
+      } catch {
+        // Ignore corrupt local cache
       }
-    } catch {
-      // Ignore corrupt local cache
-    }
 
-    loadBundledDefault();
+      if (mounted) {
+        await loadBundledDefault();
+      }
+    })();
+
     return () => {
       mounted = false;
     };
   }, []);
 
-  const persistDataset = (next: StoredTournamentDataset) => {
-    setDataset(next);
-    setErrorText(null);
-    setRegionFilter('All');
-    setFormatFilter('All');
-    setSearchQuery('');
-    setSelectedLeaderCode(null);
-    setSelectedListIndex(0);
-    setUploadSuccessMsg(
-      `Loaded ${next.decks.length} tournament lists from ${next.fileName}.`,
-    );
-    window.setTimeout(() => {
-      setUploadSuccessMsg((prev) =>
-        prev?.includes(next.fileName) ? null : prev,
-      );
-    }, 4000);
-    try {
-      window.localStorage.setItem(TOURNAMENT_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // If JSON is huge, keep it in memory for this session
-    }
+  const persistDatabase = (nextDb: StoredTournamentDatabase) => {
+    setDatabase(nextDb);
+    void saveTournamentDatabase(nextDb);
   };
 
-  const ingestJsonText = (rawText: string, fileName: string) => {
+  const ingestJsonText = (
+    rawText: string,
+    fileName: string,
+    chosenUploadDate?: string,
+  ) => {
     setErrorText(null);
     try {
       const parsedJson = JSON.parse(rawText);
@@ -183,11 +206,37 @@ export function TournamentsView({
         setErrorText(error);
         return false;
       }
-      persistDataset({
+
+      const targetDate = chosenUploadDate || uploadDateInput || getLocalTodayDateString();
+      const merged = mergeTournamentBatch(database, decks, {
         fileName,
+        uploadDate: targetDate,
         uploadedAt: new Date().toISOString(),
         isDefaultSample: false,
-        decks,
+      });
+
+      const totalAfter = flattenDatabaseDecks(merged.db).length;
+
+      if (merged.addedCount === 0) {
+        setUploadFeedback({
+          message: `All ${merged.skippedDuplicates} lists in ${fileName} are already in your database (${totalAfter} total lists kept).`,
+          batchId: null,
+          uploadDate: null,
+        });
+        return true;
+      }
+
+      persistDatabase(merged.db);
+
+      const skippedText =
+        merged.skippedDuplicates > 0
+          ? ` (${merged.skippedDuplicates} duplicate${merged.skippedDuplicates === 1 ? '' : 's'} skipped)`
+          : '';
+      const uploadsCount = merged.db.batches.length;
+      setUploadFeedback({
+        message: `Added ${merged.addedCount} new lists from ${fileName}${skippedText}. Database now has ${totalAfter} lists across ${uploadsCount} ${uploadsCount === 1 ? 'upload' : 'uploads'}.`,
+        batchId: merged.batch?.id ?? null,
+        uploadDate: merged.batch?.uploadDate ?? targetDate,
       });
       return true;
     } catch {
@@ -198,13 +247,72 @@ export function TournamentsView({
     }
   };
 
-  const handleFilePicked = async (file: File | null | undefined) => {
-    if (!file) return;
+  const ingestFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setErrorText(null);
+
+    if (files.length === 1) {
+      try {
+        const text = await files[0].text();
+        ingestJsonText(text, files[0].name, uploadDateInput);
+      } catch {
+        setErrorText('Unable to read the selected file.');
+      }
+      return;
+    }
+
+    // Support multiple JSON files sequentially without losing earlier uploads
+    let workingDb = database;
+    let totalAdded = 0;
+    let totalSkipped = 0;
+    let lastBatchId: string | null = null;
+    const targetDate = uploadDateInput || getLocalTodayDateString();
+
+    for (const file of files) {
+      try {
+        const text = await file.text();
+        const parsedJson = JSON.parse(text);
+        const { decks, error } = parseTournamentJsonPayload(parsedJson);
+        if (error) {
+          setErrorText(`${file.name}: ${error}`);
+          continue;
+        }
+        const merged = mergeTournamentBatch(workingDb, decks, {
+          fileName: file.name,
+          uploadDate: targetDate,
+          uploadedAt: new Date().toISOString(),
+          isDefaultSample: false,
+        });
+        workingDb = merged.db;
+        totalAdded += merged.addedCount;
+        totalSkipped += merged.skippedDuplicates;
+        if (merged.batch) lastBatchId = merged.batch.id;
+      } catch {
+        setErrorText(`Could not parse ${file.name} as valid tournament JSON.`);
+      }
+    }
+
+    if (workingDb && totalAdded > 0) {
+      persistDatabase(workingDb);
+      const totalAfter = flattenDatabaseDecks(workingDb).length;
+      setUploadFeedback({
+        message: `Added ${totalAdded} new lists from ${files.length} files${totalSkipped > 0 ? ` (${totalSkipped} duplicates skipped)` : ''}. Database now has ${totalAfter} lists across ${workingDb.batches.length} uploads.`,
+        batchId: lastBatchId,
+        uploadDate: targetDate,
+      });
+    } else if (totalSkipped > 0) {
+      setUploadFeedback({
+        message: `All ${totalSkipped} lists were already in your database.`,
+        batchId: null,
+        uploadDate: null,
+      });
+    }
+  };
+
+  const handleFilesPicked = async (fileList: FileList | null | undefined) => {
+    const files = fileList ? Array.from(fileList) : [];
     try {
-      const text = await file.text();
-      ingestJsonText(text, file.name);
-    } catch {
-      setErrorText('Unable to read the selected file.');
+      await ingestFiles(files);
     } finally {
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
@@ -215,7 +323,11 @@ export function TournamentsView({
   const handlePasteSubmit = () => {
     const trimmed = pasteText.trim();
     if (!trimmed) return;
-    const ok = ingestJsonText(trimmed, 'pasted_tournament_decks.json');
+    const ok = ingestJsonText(
+      trimmed,
+      `pasted_${uploadDateInput || getLocalTodayDateString()}.json`,
+      uploadDateInput,
+    );
     if (ok) {
       setPasteText('');
       setPasteOpen(false);
@@ -226,47 +338,116 @@ export function TournamentsView({
     e.preventDefault();
     e.stopPropagation();
     setDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      await handleFilePicked(file);
-    }
+    const files = Array.from(e.dataTransfer.files || []);
+    await ingestFiles(files);
   };
 
-  const handleResetToBundled = () => {
-    try {
-      window.localStorage.removeItem(TOURNAMENT_STORAGE_KEY);
-    } catch {
-      // Ignore storage error
-    }
-    loadBundledDefault();
+  const handleChangeBatchDate = (batchId: string, nextDate: string) => {
+    if (!database || !nextDate) return;
+    const nextDb = updateBatchUploadDate(database, batchId, nextDate);
+    persistDatabase(nextDb);
+    setUploadFeedback((prev) =>
+      prev && prev.batchId === batchId ? { ...prev, uploadDate: nextDate } : prev,
+    );
   };
 
-  // Distinct regions & formats in loaded dataset
+  const handleDeleteBatch = (batchId: string) => {
+    if (!database) return;
+    const nextDb = removeBatchFromDatabase(database, batchId);
+    if (selectedBatchId === batchId) {
+      setSelectedBatchId('all');
+    }
+    if (uploadFeedback?.batchId === batchId) {
+      setUploadFeedback(null);
+    }
+    setConfirmDeleteBatchId(null);
+    persistDatabase(nextDb);
+  };
+
+  const handleResetToBundled = async () => {
+    setConfirmDeleteBatchId(null);
+    setUploadsOpen(false);
+    setUploadFeedback(null);
+    await clearTournamentDatabase();
+    await loadBundledDefault();
+  };
+
+  // All decks across all stored uploads
+  const allBatches = database?.batches ?? [];
+  const allDatabaseDecks = useMemo(
+    () => flattenDatabaseDecks(database),
+    [database],
+  );
+  const onlySampleLoaded =
+    allBatches.length > 0 && allBatches.every((b) => Boolean(b.isDefaultSample));
+
+  // Step 1: Apply top Date / Upload Batch filter
+  const dateFilteredDecks = useMemo(() => {
+    if (selectedBatchId !== 'all') {
+      return allDatabaseDecks.filter((d) => d.uploadBatchId === selectedBatchId);
+    }
+    if (datePreset === 'all') {
+      return allDatabaseDecks;
+    }
+
+    let fromStr = '';
+    let toStr = '';
+    if (datePreset === '7d') {
+      fromStr = getDateDaysAgoString(6);
+      toStr = getLocalTodayDateString();
+    } else if (datePreset === '14d') {
+      fromStr = getDateDaysAgoString(13);
+      toStr = getLocalTodayDateString();
+    } else if (datePreset === '30d') {
+      fromStr = getDateDaysAgoString(29);
+      toStr = getLocalTodayDateString();
+    } else if (datePreset === 'custom') {
+      fromStr = customFromDate;
+      toStr = customToDate;
+    }
+
+    return allDatabaseDecks.filter((d) => {
+      const dDate = d.uploadDate || '';
+      if (!dDate) return true;
+      if (fromStr && dDate < fromStr) return false;
+      if (toStr && dDate > toStr) return false;
+      return true;
+    });
+  }, [
+    allDatabaseDecks,
+    selectedBatchId,
+    datePreset,
+    customFromDate,
+    customToDate,
+  ]);
+
+  const isDateFilterActive = selectedBatchId !== 'all' || datePreset !== 'all';
+
+  // Distinct regions & formats in loaded database
   const availableRegions = useMemo(() => {
     const set = new Set<string>();
-    for (const d of dataset?.decks ?? []) {
+    for (const d of allDatabaseDecks) {
       if (d.region && d.region !== 'Unknown') set.add(d.region);
     }
     return ['All', ...Array.from(set).sort()];
-  }, [dataset]);
+  }, [allDatabaseDecks]);
 
   const availableFormats = useMemo(() => {
     const set = new Set<string>();
-    for (const d of dataset?.decks ?? []) {
+    for (const d of allDatabaseDecks) {
       if (d.formatTag) set.add(d.formatTag);
     }
     return ['All', ...Array.from(set).sort()];
-  }, [dataset]);
+  }, [allDatabaseDecks]);
 
-  // Filter decks by region & format first so meta share reflects the active slice
+  // Step 2: Filter date-scoped decks by region & format so meta share reflects the active slice
   const scopedDecks = useMemo(() => {
-    const all = dataset?.decks ?? [];
-    return all.filter((d) => {
+    return dateFilteredDecks.filter((d) => {
       if (regionFilter !== 'All' && d.region !== regionFilter) return false;
       if (formatFilter !== 'All' && d.formatTag !== formatFilter) return false;
       return true;
     });
-  }, [dataset, regionFilter, formatFilter]);
+  }, [dateFilteredDecks, regionFilter, formatFilter]);
 
   const computeDeckOwnership = (deck: UploadedTournamentDeck) => {
     let required = 0;
@@ -494,8 +675,9 @@ export function TournamentsView({
         ref={fileInputRef}
         type="file"
         accept=".json,application/json"
+        multiple
         className="hidden"
-        onChange={(e) => handleFilePicked(e.target.files?.[0])}
+        onChange={(e) => handleFilesPicked(e.target.files)}
       />
 
       {/* Drag-and-drop overlay */}
@@ -508,9 +690,9 @@ export function TournamentsView({
         >
           <div className="max-w-md w-full rounded-3xl border-2 border-dashed border-white/70 bg-slate-900/90 p-10 text-center text-white space-y-3">
             <Upload className="w-10 h-10 mx-auto text-[#C81E2B]" />
-            <div className="font-display text-xl font-bold">Drop Tournament JSON File</div>
+            <div className="font-display text-xl font-bold">Drop Tournament JSON Files</div>
             <p className="text-xs text-slate-300">
-              Release to parse your GumGum tournament decklists and update the meta breakdown.
+              Release to append new GumGum tournament decklists to your database (previous uploads are kept and duplicates are skipped).
             </p>
           </div>
         </div>
@@ -523,27 +705,26 @@ export function TournamentsView({
             Tournament Meta
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            {dataset ? (
+            {allDatabaseDecks.length > 0 ? (
               <>
                 <span className="inline-flex items-center gap-1 font-mono text-slate-700 dark:text-slate-300">
-                  <FileJson className="w-3.5 h-3.5 text-[#C81E2B]" />
-                  {dataset.fileName}
+                  <Database className="w-3.5 h-3.5 text-[#C81E2B]" />
+                  {allBatches.length} {allBatches.length === 1 ? 'upload' : 'uploads'}
                 </span>
                 <span>·</span>
                 <span className="font-mono tabular-nums">
-                  {dataset.decks.length} lists · {allGroups.length} leaders
+                  {allDatabaseDecks.length} total lists
+                  {isDateFilterActive ? ` (${dateFilteredDecks.length} in range)` : ''}
                 </span>
-                {dataset.uploadedAt && (
+                {allBatches[0]?.uploadDate && (
                   <>
                     <span>·</span>
-                    <span>
-                      Loaded {new Date(dataset.uploadedAt).toLocaleDateString()}
-                    </span>
+                    <span>Latest {formatDisplayDate(allBatches[0].uploadDate)}</span>
                   </>
                 )}
               </>
             ) : (
-              <span>Upload a GumGum tournament JSON export to analyze the meta against your binder.</span>
+              <span>Upload GumGum tournament JSON exports to grow your meta database over time.</span>
             )}
           </p>
         </div>
@@ -560,46 +741,220 @@ export function TournamentsView({
 
           <button
             type="button"
-            onClick={() => setPasteOpen((v) => !v)}
+            onClick={() => {
+              setPasteOpen((v) => !v);
+              setUploadsOpen(false);
+            }}
             className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold whitespace-nowrap"
           >
             {pasteOpen ? 'Close Paste' : 'Paste JSON'}
           </button>
 
-          {dataset && !dataset.isDefaultSample && (
-            <button
-              type="button"
-              onClick={handleResetToBundled}
-              title="Reload bundled OP18 sample JSON"
-              className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sample</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setUploadsOpen((v) => !v);
+              setPasteOpen(false);
+            }}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              uploadsOpen
+                ? 'border-[#C81E2B] bg-rose-50/70 dark:bg-rose-950/30 text-[#C81E2B] dark:text-rose-300'
+                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FileJson className="w-4 h-4" />
+            <span>Uploads ({allBatches.length})</span>
+          </button>
         </div>
       </div>
+
+      {/* Collapsible Uploads History & Upload Date Drawer */}
+      {uploadsOpen && (
+        <section className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Uploaded JSON Archive ({allBatches.length})
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                New uploads append automatically and skip duplicate decklists. Edit any file&apos;s upload date below or choose a custom date before uploading.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#C81E2B]" />
+                <span className="font-medium whitespace-nowrap">Next upload date:</span>
+                <input
+                  type="date"
+                  value={uploadDateInput}
+                  onChange={(e) => setUploadDateInput(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-slate-900 dark:text-white focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[36px] px-3 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold flex items-center gap-1.5"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Add File</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadsOpen(false)}
+                aria-label="Close uploads archive"
+                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {allBatches.length === 0 ? (
+            <div className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+              No uploaded JSON files yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-72 overflow-y-auto">
+              {allBatches.map((batch) => {
+                const isSelectedBatch = selectedBatchId === batch.id;
+                const confirmingDelete = confirmDeleteBatchId === batch.id;
+                return (
+                  <div
+                    key={batch.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {batch.fileName}
+                        </span>
+                        {batch.isDefaultSample && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                            Sample
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
+                        +{batch.decks.length} {batch.decks.length === 1 ? 'list' : 'lists'}
+                        {batch.skippedDuplicates > 0
+                          ? ` · ${batch.skippedDuplicates} duplicates skipped`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200">
+                        <Calendar className="w-3 h-3 text-slate-400" />
+                        <input
+                          type="date"
+                          aria-label={`Upload date for ${batch.fileName}`}
+                          value={batch.uploadDate}
+                          onChange={(e) => handleChangeBatchDate(batch.id, e.target.value)}
+                          className="bg-transparent font-mono text-xs text-slate-900 dark:text-white focus:outline-none"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isSelectedBatch) {
+                            setSelectedBatchId('all');
+                          } else {
+                            setSelectedBatchId(batch.id);
+                            setDatePreset('all');
+                          }
+                        }}
+                        className={`min-h-[34px] px-2.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          isSelectedBatch
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {isSelectedBatch ? 'Showing' : 'Filter'}
+                      </button>
+
+                      {confirmingDelete ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBatch(batch.id)}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+                          >
+                            Remove
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteBatchId(null)}
+                            className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-500"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteBatchId(batch.id)}
+                          aria-label={`Remove ${batch.fileName}`}
+                          className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:border-rose-300 dark:hover:border-rose-800"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!onlySampleLoaded && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={handleResetToBundled}
+                className="text-xs font-medium text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset archive to bundled sample</span>
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Collapsible Paste JSON drawer */}
       {pasteOpen && (
         <section className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Paste Tournament JSON
+                Paste Tournament JSON (Appends to Database)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Paste a JSON array of decklists (e.g. GumGum export with title, url, deckString, cards) or drag & drop a .json file anywhere on this page.
+                Paste a JSON array of decklists (e.g. GumGum export). Previous uploads are kept and duplicate decklists are skipped automatically.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setPasteOpen(false)}
-              aria-label="Close paste JSON panel"
-              className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#C81E2B]" />
+                <span className="font-medium">Upload date:</span>
+                <input
+                  type="date"
+                  value={uploadDateInput}
+                  onChange={(e) => setUploadDateInput(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-slate-900 dark:text-white focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setPasteOpen(false)}
+                aria-label="Close paste JSON panel"
+                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <textarea
             rows={5}
@@ -625,30 +980,46 @@ export function TournamentsView({
               onClick={handlePasteSubmit}
               className="min-h-[40px] px-4 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs font-semibold disabled:opacity-50"
             >
-              Load Pasted JSON
+              Add Pasted JSON
             </button>
           </div>
         </section>
       )}
 
       {/* Feedback banners */}
-      {uploadSuccessMsg && (
+      {uploadFeedback && (
         <div
           role="status"
-          className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 px-4 py-3 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3"
+          className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 px-4 py-3 text-xs sm:text-sm text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-3"
         >
           <span className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>{uploadSuccessMsg}</span>
+            <span>{uploadFeedback.message}</span>
           </span>
-          <button
-            type="button"
-            onClick={() => setUploadSuccessMsg(null)}
-            aria-label="Dismiss"
-            className="text-emerald-700 dark:text-emerald-300 hover:opacity-75"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {uploadFeedback.batchId && uploadFeedback.uploadDate && (
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-300 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-100">
+                <Calendar className="w-3.5 h-3.5" />
+                <span className="font-medium">Uploaded:</span>
+                <input
+                  type="date"
+                  value={uploadFeedback.uploadDate}
+                  onChange={(e) =>
+                    handleChangeBatchDate(uploadFeedback.batchId!, e.target.value)
+                  }
+                  className="bg-transparent font-mono text-xs focus:outline-none"
+                />
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={() => setUploadFeedback(null)}
+              aria-label="Dismiss"
+              className="text-emerald-700 dark:text-emerald-300 hover:opacity-75 p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -676,7 +1047,7 @@ export function TournamentsView({
             Loading tournament decklists...
           </div>
         </div>
-      ) : !dataset || dataset.decks.length === 0 ? (
+      ) : allDatabaseDecks.length === 0 ? (
         <div className="bg-white dark:bg-[#131A29] border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center space-y-4">
           <Trophy className="w-8 h-8 text-slate-400 mx-auto" />
           <div className="space-y-1">
@@ -684,7 +1055,7 @@ export function TournamentsView({
               No Tournament JSON Loaded
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-              Upload your GumGum tournament export (.json) to automatically compute leader meta share, core staples, and live binder match.
+              Upload your GumGum tournament exports (.json) to build a growing meta database, track leader share by date, and check live binder match.
             </p>
           </div>
           <button
@@ -698,6 +1069,104 @@ export function TournamentsView({
         </div>
       ) : (
         <>
+          {/* Top Upload Date & Batch Filter Bar */}
+          <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl px-3.5 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 pr-1">
+                <Calendar className="w-3.5 h-3.5 text-[#C81E2B]" />
+                <span>Upload Date:</span>
+              </span>
+
+              <div className="inline-flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-900 p-1">
+                {(
+                  [
+                    ['all', 'All Time'],
+                    ['7d', 'Last 7d'],
+                    ['14d', 'Last 14d'],
+                    ['30d', 'Last 30d'],
+                    ['custom', 'Custom'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const active = selectedBatchId === 'all' && datePreset === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setSelectedBatchId('all');
+                        setDatePreset(key);
+                      }}
+                      className={`min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-white dark:bg-[#131A29] text-slate-900 dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedBatchId === 'all' && datePreset === 'custom' && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <input
+                    type="date"
+                    aria-label="Filter from upload date"
+                    value={customFromDate}
+                    onChange={(e) => setCustomFromDate(e.target.value)}
+                    className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono text-xs text-slate-900 dark:text-white"
+                  />
+                  <span className="text-slate-400">to</span>
+                  <input
+                    type="date"
+                    aria-label="Filter to upload date"
+                    value={customToDate}
+                    onChange={(e) => setCustomToDate(e.target.value)}
+                    className="min-h-[34px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 font-mono text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter by uploaded file"
+                value={selectedBatchId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedBatchId(val);
+                  if (val !== 'all') {
+                    setDatePreset('all');
+                  }
+                }}
+                className="min-h-[36px] max-w-full sm:max-w-[280px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 truncate"
+              >
+                <option value="all">
+                  All Uploads ({allBatches.length} {allBatches.length === 1 ? 'file' : 'files'} · {allDatabaseDecks.length} lists)
+                </option>
+                {allBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {formatDisplayDate(b.uploadDate)} · {b.fileName} ({b.decks.length})
+                  </option>
+                ))}
+              </select>
+
+              {isDateFilterActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDatePreset('all');
+                    setSelectedBatchId('all');
+                  }}
+                  className="min-h-[36px] px-2.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/30 text-xs font-semibold text-[#C81E2B] dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-950/60 whitespace-nowrap"
+                >
+                  Clear Date
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Compact 4-metric KPI strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
@@ -707,6 +1176,11 @@ export function TournamentsView({
               <div className="font-mono tabular-nums text-xl sm:text-2xl font-bold text-slate-900 dark:text-white mt-0.5">
                 {scopedDecks.length}
               </div>
+              {isDateFilterActive && (
+                <div className="text-[11px] font-mono tabular-nums text-slate-400">
+                  of {allDatabaseDecks.length} total
+                </div>
+              )}
             </div>
 
             <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4">
@@ -831,8 +1305,27 @@ export function TournamentsView({
 
           {/* 2-Column Master-Detail Layout */}
           {filteredGroups.length === 0 ? (
-            <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              No tournament decks match &ldquo;{searchQuery}&rdquo;.
+            <div className="bg-white dark:bg-[#131A29] border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center space-y-3">
+              <div className="text-sm text-slate-500 dark:text-slate-400">
+                {searchQuery
+                  ? `No tournament decks match "${searchQuery}" in the selected date range.`
+                  : 'No tournament lists match the selected upload date or region filters.'}
+              </div>
+              {(isDateFilterActive || regionFilter !== 'All' || formatFilter !== 'All' || searchQuery) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDatePreset('all');
+                    setSelectedBatchId('all');
+                    setRegionFilter('All');
+                    setFormatFilter('All');
+                    setSearchQuery('');
+                  }}
+                  className="min-h-[38px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Reset All Filters
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1109,6 +1602,11 @@ export function TournamentsView({
                               key={d.id}
                               type="button"
                               onClick={() => setSelectedListIndex(idx)}
+                              title={
+                                d.uploadDate
+                                  ? `Uploaded ${formatDisplayDate(d.uploadDate)}${d.sourceFileName ? ` (${d.sourceFileName})` : ''}`
+                                  : undefined
+                              }
                               className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-mono tabular-nums transition-colors whitespace-nowrap shrink-0 border ${
                                 active
                                   ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white font-semibold'
@@ -1116,6 +1614,7 @@ export function TournamentsView({
                               }`}
                             >
                               #{idx + 1} · {d.region} · {own.pct}%
+                              {d.uploadDate ? ` · ${d.uploadDate.slice(5)}` : ''}
                             </button>
                           );
                         })}
@@ -1129,6 +1628,9 @@ export function TournamentsView({
                       <div className="px-4 sm:px-5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
                         <span className="font-medium">
                           List #{safeListIndex + 1} · {activeDeck.region} · {activeDeck.formatTag}
+                          {activeDeck.uploadDate
+                            ? ` · Uploaded ${formatDisplayDate(activeDeck.uploadDate)}`
+                            : ''}
                         </span>
                         <span className="font-mono tabular-nums">
                           Binder: {activeDeckStats.owned}/{activeDeckStats.required} ({activeDeckStats.pct}%)

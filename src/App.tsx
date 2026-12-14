@@ -36,8 +36,15 @@ import type {
   VaultCardInput,
 } from './types';
 import {
+  getOptcgFallbackImageUrl,
+  lookupOptcgCardByCode,
+} from './services/optcgService';
+import {
   buildCollectionCsv,
+  clampInt,
+  deriveSetCodeFromCardCode,
   normalizeCardCode,
+  normalizeCardType,
   triggerCsvDownload,
 } from './utils/validators';
 import { AuthGate } from './components/AuthGate';
@@ -46,7 +53,7 @@ import { CardLookupView } from './components/CardLookupView';
 import { CoachView } from './components/CoachView';
 import { CollectionView } from './components/CollectionView';
 import { DeckFormSheet } from './components/DeckFormSheet';
-import { DecksView } from './components/DecksView';
+import { DecksView, type QuickVaultAddRequest } from './components/DecksView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ImportCollectionSheet } from './components/ImportCollectionSheet';
 import { TournamentsView } from './components/TournamentsView';
@@ -393,6 +400,92 @@ function AppShell() {
     setActiveTab('lookup');
   };
 
+  const handleQuickAddToVault = async (req: QuickVaultAddRequest) => {
+    const code = normalizeCardCode(req.cardCode);
+    const qty = clampInt(req.suggestedQuantity ?? 1, 1, 999);
+
+    if (req.lookupCard) {
+      setCardSheetMode('create');
+      setEditingCard(null);
+      setCardSheetInitial({
+        cardCode: req.lookupCard.cardCode,
+        cardName: req.lookupCard.cardName,
+        setCode: req.lookupCard.setCode,
+        setName: req.lookupCard.setName,
+        color: req.lookupCard.color,
+        cardType: req.lookupCard.cardType,
+        rarity: req.lookupCard.rarity,
+        parallelArt: req.lookupCard.parallelArt,
+        condition: 'NM',
+        quantity: qty,
+        unitPriceUsd: req.lookupCard.unitPriceUsd,
+        costOrLife: req.lookupCard.costOrLife,
+        power: req.lookupCard.power,
+        counter: req.lookupCard.counter,
+        notes: null,
+        imageUrl: req.lookupCard.imageUrl,
+      });
+      setCardSheetOpen(true);
+      return;
+    }
+
+    const ownedMatch =
+      cards.find((c) => normalizeCardCode(c.cardCode) === code && !c.parallelArt) ??
+      cards.find((c) => normalizeCardCode(c.cardCode) === code) ??
+      null;
+
+    let apiHit: OptcgLookupCard | null = null;
+    if (code) {
+      try {
+        apiHit = await lookupOptcgCardByCode(code, {
+          preferLeader: req.cardType?.toLowerCase() === 'leader',
+        });
+      } catch {
+        apiHit = null;
+      }
+    }
+
+    const resolvedCardType =
+      apiHit?.cardType ??
+      ownedMatch?.cardType ??
+      normalizeCardType(req.cardType);
+
+    setCardSheetMode('create');
+    setEditingCard(null);
+    setCardSheetInitial({
+      cardCode: apiHit?.cardCode ?? ownedMatch?.cardCode ?? code,
+      cardName:
+        apiHit?.cardName ??
+        ownedMatch?.cardName ??
+        (req.cardName && req.cardName !== code ? req.cardName : code),
+      setCode:
+        apiHit?.setCode ??
+        ownedMatch?.setCode ??
+        deriveSetCodeFromCardCode(code),
+      setName: apiHit?.setName ?? ownedMatch?.setName ?? '',
+      color: apiHit?.color ?? ownedMatch?.color ?? req.color ?? 'Red',
+      cardType: resolvedCardType,
+      rarity:
+        apiHit?.rarity ??
+        ownedMatch?.rarity ??
+        (resolvedCardType === 'Leader' ? 'L' : 'C'),
+      parallelArt: apiHit?.parallelArt ?? false,
+      condition: 'NM',
+      quantity: qty,
+      unitPriceUsd: apiHit?.unitPriceUsd ?? ownedMatch?.unitPriceUsd ?? 0,
+      costOrLife: apiHit?.costOrLife ?? ownedMatch?.costOrLife ?? 0,
+      power: apiHit?.power ?? ownedMatch?.power ?? 0,
+      counter: apiHit?.counter ?? ownedMatch?.counter ?? 0,
+      notes: null,
+      imageUrl:
+        apiHit?.imageUrl ??
+        ownedMatch?.imageUrl ??
+        req.imageUrl ??
+        getOptcgFallbackImageUrl(code),
+    });
+    setCardSheetOpen(true);
+  };
+
   const handleCoachDeck = (deck: SavedDeck) => {
     setCoachPrefill({
       deckId: deck.id,
@@ -581,6 +674,7 @@ function AppShell() {
             onDuplicateDeck={handleDuplicateDeck}
             onDeleteDeck={handleDeleteDeck}
             onQuickLookupCode={handleQuickLookup}
+            onAddCardToVault={handleQuickAddToVault}
             onCoachDeck={handleCoachDeck}
           />
         )}
@@ -668,6 +762,7 @@ function AppShell() {
         open={deckSheetOpen}
         mode="create"
         initialValue={deckSheetInitial}
+        ownedCards={cards}
         onClose={() => setDeckSheetOpen(false)}
         onSubmit={handleCreateDeckSubmit}
       />

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus, Trash2, X } from 'lucide-react';
+import { Loader2, Minus, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   CARD_CONDITIONS,
   CARD_RARITIES,
@@ -10,6 +10,7 @@ import {
   type VaultCard,
   type VaultCardInput,
 } from '../types';
+import { lookupOptcgCardByCode } from '../services/optcgService';
 import {
   deriveSetCodeFromCardCode,
   normalizeCardCode,
@@ -42,6 +43,8 @@ export function CardFormSheet({
 }: CardFormSheetProps) {
   const [form, setForm] = useState<VaultCardInput>(initialValue);
   const [submitting, setSubmitting] = useState(false);
+  const [pullingCard, setPullingCard] = useState(false);
+  const [pullStatus, setPullStatus] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -49,6 +52,8 @@ export function CardFormSheet({
     if (open) {
       setForm(initialValue);
       setErrorText(null);
+      setPullStatus(null);
+      setPullingCard(false);
       setConfirmDelete(false);
     }
   }, [open, initialValue]);
@@ -66,6 +71,44 @@ export function CardFormSheet({
       cardCode: normalized,
       setCode: prev.setCode.trim() ? prev.setCode : deriveSetCodeFromCardCode(normalized),
     }));
+  };
+
+  const handlePullCardInfo = async () => {
+    const normalized = normalizeCardCode(form.cardCode);
+    if (!normalized || pullingCard) return;
+    setPullingCard(true);
+    setPullStatus(null);
+    setErrorText(null);
+    try {
+      const hit = await lookupOptcgCardByCode(normalized);
+      if (hit) {
+        setForm((prev) => ({
+          ...prev,
+          cardCode: hit.cardCode,
+          cardName: hit.cardName,
+          setCode: hit.setCode,
+          setName: hit.setName,
+          color: hit.color,
+          cardType: hit.cardType,
+          rarity: hit.rarity,
+          costOrLife: hit.costOrLife,
+          power: hit.power,
+          counter: hit.counter,
+          unitPriceUsd: hit.unitPriceUsd > 0 ? hit.unitPriceUsd : prev.unitPriceUsd,
+          imageUrl: hit.imageUrl ?? prev.imageUrl,
+        }));
+        setPullStatus(`Pulled ${hit.cardName} (${hit.color} · ${hit.cardType})`);
+      } else {
+        setForm((prev) => ({
+          ...prev,
+          cardCode: normalized,
+          setCode: prev.setCode.trim() ? prev.setCode : deriveSetCodeFromCardCode(normalized),
+        }));
+        setPullStatus(`No catalog entry found for ${normalized} — fill details manually.`);
+      }
+    } finally {
+      setPullingCard(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -207,16 +250,46 @@ export function CardFormSheet({
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                   Card Code *
                 </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={24}
-                  value={form.cardCode}
-                  onChange={(e) => updateField('cardCode', e.target.value)}
-                  onBlur={handleCodeBlur}
-                  placeholder="OP09-093"
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={form.cardCode}
+                    onChange={(e) => {
+                      updateField('cardCode', e.target.value);
+                      setPullStatus(null);
+                    }}
+                    onBlur={handleCodeBlur}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handlePullCardInfo();
+                      }
+                    }}
+                    placeholder="OP09-093"
+                    className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E2B]/30 focus:border-[#C81E2B]"
+                  />
+                  <button
+                    type="button"
+                    disabled={pullingCard || !form.cardCode.trim()}
+                    onClick={handlePullCardInfo}
+                    title="Pull card details by reference number"
+                    className="min-h-[44px] px-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold flex items-center gap-1 disabled:opacity-45 whitespace-nowrap shrink-0"
+                  >
+                    {pullingCard ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" />
+                    )}
+                    <span>Pull</span>
+                  </button>
+                </div>
+                {pullStatus && (
+                  <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    {pullStatus}
+                  </p>
+                )}
               </div>
 
               <div>
