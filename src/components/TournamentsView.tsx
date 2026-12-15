@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  CloudUpload,
   Copy,
   Database,
   ExternalLink,
@@ -16,8 +17,10 @@ import {
   Layers,
   Loader2,
   MessageSquareText,
+  RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   Trash2,
   Trophy,
   Upload,
@@ -25,11 +28,21 @@ import {
 } from 'lucide-react';
 import type { SavedDeckInput, TournamentMetaDeck, VaultCard } from '../types';
 import { getOptcgFallbackImageUrl } from '../services/optcgService';
+import {
+  deleteTournamentBatchInCloud,
+  FIREBASE_CONSOLE_RULES_URL,
+  isFirestorePermissionDenied,
+  saveTournamentBatchToCloud,
+  subscribeUserTournamentBatches,
+  TOURNAMENT_BATCHES_RULE_SNIPPET,
+  updateTournamentBatchDateInCloud,
+} from '../services/tournamentCloudService';
 import { normalizeCardCode } from '../utils/validators';
 import {
   aggregateTournamentDecks,
   buildOwnedCardMetaLookup,
   clearTournamentDatabase,
+  computeDeckDedupeKey,
   DEFAULT_TOURNAMENT_FILE_NAME,
   DEFAULT_TOURNAMENT_JSON_URL,
   flattenDatabaseDecks,
@@ -41,15 +54,18 @@ import {
   parseTournamentJsonPayload,
   removeBatchFromDatabase,
   saveTournamentDatabase,
+  sortBatchesNewestFirst,
   toTournamentMetaDeck,
   updateBatchUploadDate,
   type LeaderArchetypeGroup,
+  type StoredTournamentBatch,
   type StoredTournamentDatabase,
   type UploadedTournamentDeck,
 } from '../utils/tournamentJsonParser';
 import { CardArtwork } from './CardArtwork';
 
 interface TournamentsViewProps {
+  userId: string;
   ownedCards: VaultCard[];
   onSaveMetaDeck: (input: SavedDeckInput) => Promise<void>;
   onCoachMetaDeck: (deck: TournamentMetaDeck) => void;
@@ -75,6 +91,7 @@ interface PreviewCardState {
 }
 
 export function TournamentsView({
+  userId,
   ownedCards,
   onSaveMetaDeck,
   onCoachMetaDeck,
@@ -84,6 +101,33 @@ export function TournamentsView({
   const [loadingDefault, setLoadingDefault] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<UploadFeedbackState | null>(null);
+
+  // Cross-device Firestore cloud sync state
+  const [cloudStatus, setCloudStatus] = useState<
+    'connecting' | 'synced' | 'rules_required' | 'error'
+  >('connecting');
+  const [cloudBatches, setCloudBatches] = useState<StoredTournamentBatch[] | null>(null);
+  const [localNonSampleBatches, setLocalNonSampleBatches] = useState<StoredTournamentBatch[]>([]);
+  const [syncingCloud, setSyncingCloud] = useState(false);
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
+  const [showRulesSnippet, setShowRulesSnippet] = useState(false);
+  const [rulesCopied, setRulesCopied] = useState(false);
+
+  const cloudBatchesRef = useRef<StoredTournamentBatch[] | null>(null);
+  const localNonSampleRef = useRef<StoredTournamentBatch[]>([]);
+  const cloudStatusRef = useRef<'connecting' | 'synced' | 'rules_required' | 'error'>('connecting');
+
+  useEffect(() => {
+    cloudBatchesRef.current = cloudBatches;
+  }, [cloudBatches]);
+
+  useEffect(() => {
+    localNonSampleRef.current = localNonSampleBatches;
+  }, [localNonSampleBatches]);
+
+  useEffect(() => {
+    cloudStatusRef.current = cloudStatus;
+  }, [cloudStatus]);
 
   // Paste JSON, Upload History drawer & upload date state
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -130,7 +174,26 @@ export function TournamentsView({
     [ownedCards],
   );
 
-  // Load bundled sample JSON only when no saved archive exists
+  // Helper: combine cloud batches with any local-only batches not yet in cloud
+  const computeUnsyncedLocal = (
+    localList: StoredTournamentBatch[],
+    cloudList: StoredTournamentBatch[],
+  ): StoredTournamentBatch[] => {
+    const cloudIds = new Set(cloudList.map((b) => b.id));
+    const cloudDeckKeys = new Set<string>();
+    for (const batch of cloudList) {
+      for (const deck of batch.decks) {
+        cloudDeckKeys.add(computeDeckDedupeKey(deck));
+      }
+    }
+    return localList.filter((batch) => {
+      if (batch.isDefaultSample) return false;
+      if (cloudIds.has(batch.id)) return false;
+      return batch.decks.some((d) => !cloudDeckKeys.has(computeDeckDedupeKey(d)));
+    });
+  };
+
+  // Load bundled sample JSON only when neither cloud nor local archive has uploads
   const loadBundledDefault = async () => {
     setLoadingDefault(true);
     setErrorText(null);
@@ -152,6 +215,11 @@ export function TournamentsView({
         uploadedAt: new Date().toISOString(),
         isDefaultSample: true,
       });
+      // Guard: if cloud delivered real data while fetching the sample, keep cloud data
+      if (cloudBatchesRef.current && cloudBatchesRef.current.length > 0) {
+        setLoadingDefault(false);
+        return;
+      }
       setDatabase(merged.db);
       setDatePreset('all');
       setSelectedBatchId('all');
@@ -168,15 +236,33 @@ export function TournamentsView({
     }
   };
 
+  // Load local IndexedDB cache immediately for fast boot & migration detection
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
         const savedDb = await loadTournamentDatabase();
         if (savedDb && savedDb.batches.length > 0) {
+          const nonSample = savedDb.batches.filter((b) => !b.isDefaultSample);
           if (mounted) {
-            setDatabase(savedDb);
-            setLoadingDefault(false);
+            if (nonSample.length > 0) {
+              setLocalNonSampleBatches(nonSample);
+              localNonSampleRef.current = nonSample;
+            }
+            // Only populate database from local if cloud hasn't already delivered batches
+            if (!cloudBatchesRef.current || cloudBatchesRef.current.length === 0) {
+              setDatabase(savedDb);
+              setLoadingDefault(false);
+            } else if (nonSample.length > 0) {
+              const unsynced = computeUnsyncedLocal(nonSample, cloudBatchesRef.current);
+              if (unsynced.length > 0) {
+                const combined: StoredTournamentDatabase = {
+                  version: 2,
+                  batches: sortBatchesNewestFirst([...cloudBatchesRef.current, ...unsynced]),
+                };
+                setDatabase(combined);
+              }
+            }
           }
           return;
         }
@@ -184,7 +270,7 @@ export function TournamentsView({
         // Ignore corrupt local cache
       }
 
-      if (mounted) {
+      if (mounted && (!cloudBatchesRef.current || cloudBatchesRef.current.length === 0)) {
         await loadBundledDefault();
       }
     })();
@@ -194,16 +280,124 @@ export function TournamentsView({
     };
   }, []);
 
+  // Subscribe to real-time Firestore cloud archive for this signed-in user
+  useEffect(() => {
+    if (!userId) return;
+    setCloudStatus('connecting');
+
+    const unsubscribe = subscribeUserTournamentBatches(
+      userId,
+      (batches) => {
+        setCloudStatus('synced');
+        cloudStatusRef.current = 'synced';
+        setCloudBatches(batches);
+        cloudBatchesRef.current = batches;
+
+        const unsyncedLocal = computeUnsyncedLocal(localNonSampleRef.current, batches);
+
+        if (batches.length > 0) {
+          const combinedBatches =
+            unsyncedLocal.length > 0
+              ? sortBatchesNewestFirst([...batches, ...unsyncedLocal])
+              : batches;
+          const nextDb: StoredTournamentDatabase = {
+            version: 2,
+            batches: combinedBatches,
+          };
+          setDatabase(nextDb);
+          setLoadingDefault(false);
+          void saveTournamentDatabase(nextDb);
+        } else if (unsyncedLocal.length > 0) {
+          // Keep existing local uploads visible so user can push them with 1 click
+          setDatabase({
+            version: 2,
+            batches: sortBatchesNewestFirst(unsyncedLocal),
+          });
+          setLoadingDefault(false);
+        }
+      },
+      () => {
+        setCloudStatus('rules_required');
+        cloudStatusRef.current = 'rules_required';
+      },
+      (msg) => {
+        setCloudStatus('error');
+        cloudStatusRef.current = 'error';
+        setErrorText(msg);
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [userId, syncRetryNonce]);
+
+  const unsyncedLocalBatches = useMemo(() => {
+    if (cloudStatus !== 'synced' || cloudBatches === null) return [];
+    return computeUnsyncedLocal(localNonSampleBatches, cloudBatches);
+  }, [cloudStatus, cloudBatches, localNonSampleBatches]);
+
+  const cloudBatchIdSet = useMemo(
+    () => new Set((cloudBatches ?? []).map((b) => b.id)),
+    [cloudBatches],
+  );
+
   const persistDatabase = (nextDb: StoredTournamentDatabase) => {
     setDatabase(nextDb);
     void saveTournamentDatabase(nextDb);
   };
 
-  const ingestJsonText = (
+  const handleSyncLocalToCloud = async () => {
+    if (!userId || unsyncedLocalBatches.length === 0 || syncingCloud) return;
+    setSyncingCloud(true);
+    setErrorText(null);
+    try {
+      let syncedFiles = 0;
+      let syncedLists = 0;
+      for (const batch of unsyncedLocalBatches) {
+        await saveTournamentBatchToCloud(userId, batch);
+        syncedFiles += 1;
+        syncedLists += batch.decks.length;
+      }
+      setLocalNonSampleBatches((prev) =>
+        prev.filter((b) => !unsyncedLocalBatches.some((u) => u.id === b.id)),
+      );
+      setUploadFeedback({
+        message: `Synced ${syncedFiles} local ${syncedFiles === 1 ? 'upload' : 'uploads'} (${syncedLists} lists) to cloud — now visible on all your devices.`,
+        batchId: null,
+        uploadDate: null,
+      });
+    } catch (err) {
+      if (isFirestorePermissionDenied(err)) {
+        setCloudStatus('rules_required');
+        cloudStatusRef.current = 'rules_required';
+      } else {
+        setErrorText(
+          err instanceof Error
+            ? `Cloud sync failed: ${err.message}`
+            : 'Unable to sync local uploads to cloud.',
+        );
+      }
+    } finally {
+      setSyncingCloud(false);
+    }
+  };
+
+  const handleCopyRulesSnippet = async () => {
+    try {
+      await navigator.clipboard.writeText(TOURNAMENT_BATCHES_RULE_SNIPPET);
+      setRulesCopied(true);
+      window.setTimeout(() => setRulesCopied(false), 2500);
+    } catch {
+      setShowRulesSnippet(true);
+    }
+  };
+
+  const ingestJsonText = async (
     rawText: string,
     fileName: string,
     chosenUploadDate?: string,
-  ) => {
+  ): Promise<boolean> => {
     setErrorText(null);
     try {
       const parsedJson = JSON.parse(rawText);
@@ -223,7 +417,7 @@ export function TournamentsView({
 
       const totalAfter = flattenDatabaseDecks(merged.db).length;
 
-      if (merged.addedCount === 0) {
+      if (merged.addedCount === 0 || !merged.batch) {
         setUploadFeedback({
           message: `All ${merged.skippedDuplicates} lists in ${fileName} are already in your database (${totalAfter} total lists kept).`,
           batchId: null,
@@ -234,15 +428,40 @@ export function TournamentsView({
 
       persistDatabase(merged.db);
 
+      let syncNote = '';
+      if (userId && cloudStatusRef.current !== 'rules_required') {
+        setSyncingCloud(true);
+        try {
+          await saveTournamentBatchToCloud(userId, merged.batch);
+          syncNote = ' Synced across all your devices.';
+        } catch (err) {
+          setLocalNonSampleBatches((prev) => [merged.batch!, ...prev]);
+          if (isFirestorePermissionDenied(err)) {
+            setCloudStatus('rules_required');
+            cloudStatusRef.current = 'rules_required';
+            syncNote = ' Saved on this device (add the 1-time Firestore rule below to sync across devices).';
+          } else {
+            syncNote = ' Saved locally — cloud sync will retry when online.';
+          }
+        } finally {
+          setSyncingCloud(false);
+        }
+      } else {
+        setLocalNonSampleBatches((prev) => [merged.batch!, ...prev]);
+        if (cloudStatusRef.current === 'rules_required') {
+          syncNote = ' Saved on this device (add the 1-time Firestore rule below to sync across devices).';
+        }
+      }
+
       const skippedText =
         merged.skippedDuplicates > 0
           ? ` (${merged.skippedDuplicates} duplicate${merged.skippedDuplicates === 1 ? '' : 's'} skipped)`
           : '';
       const uploadsCount = merged.db.batches.length;
       setUploadFeedback({
-        message: `Added ${merged.addedCount} new lists from ${fileName}${skippedText}. Database now has ${totalAfter} lists across ${uploadsCount} ${uploadsCount === 1 ? 'upload' : 'uploads'}.`,
-        batchId: merged.batch?.id ?? null,
-        uploadDate: merged.batch?.uploadDate ?? targetDate,
+        message: `Added ${merged.addedCount} new lists from ${fileName}${skippedText}. Database now has ${totalAfter} lists across ${uploadsCount} ${uploadsCount === 1 ? 'upload' : 'uploads'}.${syncNote}`,
+        batchId: merged.batch.id,
+        uploadDate: merged.batch.uploadDate ?? targetDate,
       });
       return true;
     } catch {
@@ -260,7 +479,7 @@ export function TournamentsView({
     if (files.length === 1) {
       try {
         const text = await files[0].text();
-        ingestJsonText(text, files[0].name, uploadDateInput);
+        await ingestJsonText(text, files[0].name, uploadDateInput);
       } catch {
         setErrorText('Unable to read the selected file.');
       }
@@ -272,6 +491,7 @@ export function TournamentsView({
     let totalAdded = 0;
     let totalSkipped = 0;
     let lastBatchId: string | null = null;
+    const newBatches: StoredTournamentBatch[] = [];
     const targetDate = uploadDateInput || getLocalTodayDateString();
 
     for (const file of files) {
@@ -292,7 +512,10 @@ export function TournamentsView({
         workingDb = merged.db;
         totalAdded += merged.addedCount;
         totalSkipped += merged.skippedDuplicates;
-        if (merged.batch) lastBatchId = merged.batch.id;
+        if (merged.batch) {
+          lastBatchId = merged.batch.id;
+          newBatches.push(merged.batch);
+        }
       } catch {
         setErrorText(`Could not parse ${file.name} as valid tournament JSON.`);
       }
@@ -300,9 +523,46 @@ export function TournamentsView({
 
     if (workingDb && totalAdded > 0) {
       persistDatabase(workingDb);
+
+      let syncNote = '';
+      if (userId && newBatches.length > 0 && cloudStatusRef.current !== 'rules_required') {
+        setSyncingCloud(true);
+        const failedBatches: StoredTournamentBatch[] = [];
+        let denied = false;
+        for (const b of newBatches) {
+          try {
+            await saveTournamentBatchToCloud(userId, b);
+          } catch (err) {
+            failedBatches.push(b);
+            if (isFirestorePermissionDenied(err)) {
+              denied = true;
+              break;
+            }
+          }
+        }
+        setSyncingCloud(false);
+
+        if (denied) {
+          const remaining = newBatches.filter(
+            (b) => failedBatches.some((f) => f.id === b.id) || !cloudBatchIdSet.has(b.id),
+          );
+          setLocalNonSampleBatches((prev) => [...remaining, ...prev]);
+          setCloudStatus('rules_required');
+          cloudStatusRef.current = 'rules_required';
+          syncNote = ' Saved on this device (add the 1-time Firestore rule below to sync across devices).';
+        } else if (failedBatches.length > 0) {
+          setLocalNonSampleBatches((prev) => [...failedBatches, ...prev]);
+          syncNote = ' Some files saved locally — click Sync to All Devices when online.';
+        } else {
+          syncNote = ' Synced across all your devices.';
+        }
+      } else if (newBatches.length > 0) {
+        setLocalNonSampleBatches((prev) => [...newBatches, ...prev]);
+      }
+
       const totalAfter = flattenDatabaseDecks(workingDb).length;
       setUploadFeedback({
-        message: `Added ${totalAdded} new lists from ${files.length} files${totalSkipped > 0 ? ` (${totalSkipped} duplicates skipped)` : ''}. Database now has ${totalAfter} lists across ${workingDb.batches.length} uploads.`,
+        message: `Added ${totalAdded} new lists from ${files.length} files${totalSkipped > 0 ? ` (${totalSkipped} duplicates skipped)` : ''}. Database now has ${totalAfter} lists across ${workingDb.batches.length} uploads.${syncNote}`,
         batchId: lastBatchId,
         uploadDate: targetDate,
       });
@@ -326,10 +586,10 @@ export function TournamentsView({
     }
   };
 
-  const handlePasteSubmit = () => {
+  const handlePasteSubmit = async () => {
     const trimmed = pasteText.trim();
     if (!trimmed) return;
-    const ok = ingestJsonText(
+    const ok = await ingestJsonText(
       trimmed,
       `pasted_${uploadDateInput || getLocalTodayDateString()}.json`,
       uploadDateInput,
@@ -352,9 +612,25 @@ export function TournamentsView({
     if (!database || !nextDate) return;
     const nextDb = updateBatchUploadDate(database, batchId, nextDate);
     persistDatabase(nextDb);
+    setLocalNonSampleBatches((prev) =>
+      prev.map((b) => (b.id === batchId ? { ...b, uploadDate: nextDate } : b)),
+    );
     setUploadFeedback((prev) =>
       prev && prev.batchId === batchId ? { ...prev, uploadDate: nextDate } : prev,
     );
+
+    if (
+      userId &&
+      cloudStatusRef.current === 'synced' &&
+      cloudBatchesRef.current?.some((b) => b.id === batchId)
+    ) {
+      void updateTournamentBatchDateInCloud(userId, batchId, nextDate).catch((err) => {
+        if (isFirestorePermissionDenied(err)) {
+          setCloudStatus('rules_required');
+          cloudStatusRef.current = 'rules_required';
+        }
+      });
+    }
   };
 
   const handleDeleteBatch = (batchId: string) => {
@@ -367,13 +643,51 @@ export function TournamentsView({
       setUploadFeedback(null);
     }
     setConfirmDeleteBatchId(null);
+    setLocalNonSampleBatches((prev) => prev.filter((b) => b.id !== batchId));
     persistDatabase(nextDb);
+
+    if (
+      userId &&
+      cloudStatusRef.current === 'synced' &&
+      cloudBatchesRef.current?.some((b) => b.id === batchId)
+    ) {
+      void deleteTournamentBatchInCloud(userId, batchId).catch((err) => {
+        if (isFirestorePermissionDenied(err)) {
+          setCloudStatus('rules_required');
+          cloudStatusRef.current = 'rules_required';
+        }
+      });
+    }
   };
 
   const handleResetToBundled = async () => {
     setConfirmDeleteBatchId(null);
     setUploadsOpen(false);
     setUploadFeedback(null);
+    setLocalNonSampleBatches([]);
+
+    if (
+      userId &&
+      cloudStatusRef.current === 'synced' &&
+      cloudBatchesRef.current &&
+      cloudBatchesRef.current.length > 0
+    ) {
+      const toDelete = [...cloudBatchesRef.current];
+      for (const batch of toDelete) {
+        try {
+          await deleteTournamentBatchInCloud(userId, batch.id);
+        } catch (err) {
+          if (isFirestorePermissionDenied(err)) {
+            setCloudStatus('rules_required');
+            cloudStatusRef.current = 'rules_required';
+            break;
+          }
+        }
+      }
+      cloudBatchesRef.current = [];
+      setCloudBatches([]);
+    }
+
     await clearTournamentDatabase();
     await loadBundledDefault();
   };
@@ -958,10 +1272,17 @@ export function TournamentsView({
                         <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white truncate">
                           {batch.fileName}
                         </span>
-                        {batch.isDefaultSample && (
+                        {batch.isDefaultSample ? (
                           <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
                             Sample
                           </span>
+                        ) : (
+                          cloudStatus !== 'connecting' &&
+                          !cloudBatchIdSet.has(batch.id) && (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70">
+                              Local only
+                            </span>
+                          )
                         )}
                       </div>
                       <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5">
@@ -1113,6 +1434,104 @@ export function TournamentsView({
             </button>
           </div>
         </section>
+      )}
+
+      {/* Cross-device sync prompt for existing local-only uploads */}
+      {cloudStatus === 'synced' && unsyncedLocalBatches.length > 0 && (
+        <div className="rounded-2xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/90 dark:bg-sky-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-sky-900 dark:text-sky-200">
+            <CloudUpload className="w-4 h-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
+            <span>
+              You have{' '}
+              <strong className="font-semibold">
+                {unsyncedLocalBatches.length}{' '}
+                {unsyncedLocalBatches.length === 1 ? 'local upload' : 'local uploads'}
+              </strong>{' '}
+              (
+              {unsyncedLocalBatches.reduce((sum, b) => sum + b.decks.length, 0)} lists) on
+              this device that haven&apos;t been synced to your cloud account yet.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={syncingCloud}
+            onClick={handleSyncLocalToCloud}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-60 transition-colors"
+          >
+            {syncingCloud ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CloudUpload className="w-3.5 h-3.5" />
+            )}
+            <span>{syncingCloud ? 'Syncing...' : 'Sync to All Devices'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* One-time Firestore rule notice if existing Android DB rules block tournament_batches */}
+      {cloudStatus === 'rules_required' && (
+        <div className="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/90 dark:bg-amber-950/30 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950 dark:text-amber-100">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  Enable cross-device sync for Tournament Uploads (1-time Firestore rule)
+                </div>
+                <p className="text-xs text-amber-800 dark:text-amber-200/90">
+                  Uploads currently save on this device only because your existing Android
+                  Firestore rules don&apos;t include the{' '}
+                  <code className="font-mono font-semibold">tournament_batches</code>{' '}
+                  subcollection yet. Paste this rule inside{' '}
+                  <code className="font-mono">match /users/&#123;userId&#125;</code> without
+                  changing your existing <code className="font-mono">cards</code> or{' '}
+                  <code className="font-mono">saved_decks</code> rules.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleCopyRulesSnippet}
+                className="min-h-[36px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                {rulesCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{rulesCopied ? 'Rule Copied' : 'Copy Rule'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRulesSnippet((v) => !v)}
+                className="min-h-[36px] px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-white/80 dark:bg-slate-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold hover:bg-white dark:hover:bg-slate-900 transition-colors"
+              >
+                {showRulesSnippet ? 'Hide Rule' : 'Show Rule'}
+              </button>
+              <a
+                href={FIREBASE_CONSOLE_RULES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[36px] px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-white/80 dark:bg-slate-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-white dark:hover:bg-slate-900 transition-colors"
+              >
+                <span>Open Firebase Rules</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setSyncRetryNonce((n) => n + 1)}
+                className="min-h-[36px] px-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-white/80 dark:bg-slate-900/70 text-amber-900 dark:text-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-white dark:hover:bg-slate-900 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry Sync</span>
+              </button>
+            </div>
+          </div>
+
+          {showRulesSnippet && (
+            <pre className="p-3 rounded-xl bg-slate-950 text-slate-100 text-[11px] font-mono overflow-x-auto leading-relaxed border border-slate-800">
+              {TOURNAMENT_BATCHES_RULE_SNIPPET}
+            </pre>
+          )}
+        </div>
       )}
 
       {/* Feedback banners */}

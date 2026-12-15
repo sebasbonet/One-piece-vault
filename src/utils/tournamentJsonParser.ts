@@ -512,7 +512,7 @@ function decodeColorPrefix(token: string): string | null {
   return null;
 }
 
-function parseDeckStringCards(deckString: string): DeckCardEntry[] {
+export function parseDeckStringCards(deckString: string): DeckCardEntry[] {
   const entries: DeckCardEntry[] = [];
   const parts = deckString
     .split(/[;\r\n]+/)

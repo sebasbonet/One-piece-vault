@@ -681,6 +681,7 @@ function AppShell() {
 
         {activeTab === 'tournaments' && (
           <TournamentsView
+            userId={user.uid}
             ownedCards={cards}
             onSaveMetaDeck={handleSaveMetaDeckToFirestore}
             onCoachMetaDeck={handleCoachMetaDeck}
