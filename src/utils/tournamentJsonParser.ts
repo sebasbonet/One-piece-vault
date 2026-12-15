@@ -88,6 +88,9 @@ export interface StoredTournamentBatch {
   addedCount: number;
   skippedDuplicates: number;
   decks: UploadedTournamentDeck[];
+  driveFileId?: string;
+  driveModifiedTime?: string;
+  driveMd5Checksum?: string | null;
 }
 
 export interface StoredTournamentDatabase {
@@ -176,6 +179,12 @@ export function sortBatchesNewestFirst(
   });
 }
 
+export interface DriveBatchProvenance {
+  driveFileId: string;
+  driveModifiedTime: string;
+  driveMd5Checksum?: string | null;
+}
+
 export function mergeTournamentBatch(
   currentDb: StoredTournamentDatabase | null,
   incomingDecks: UploadedTournamentDeck[],
@@ -184,6 +193,7 @@ export function mergeTournamentBatch(
     uploadDate?: string;
     uploadedAt?: string;
     isDefaultSample?: boolean;
+    driveProvenance?: DriveBatchProvenance;
   },
 ): {
   db: StoredTournamentDatabase;
@@ -255,6 +265,13 @@ export function mergeTournamentBatch(
     addedCount: addedDecks.length,
     skippedDuplicates,
     decks: addedDecks,
+    ...(options.driveProvenance
+      ? {
+          driveFileId: options.driveProvenance.driveFileId,
+          driveModifiedTime: options.driveProvenance.driveModifiedTime,
+          driveMd5Checksum: options.driveProvenance.driveMd5Checksum ?? null,
+        }
+      : {}),
   };
 
   return {
@@ -267,6 +284,128 @@ export function mergeTournamentBatch(
     skippedDuplicates,
     replacedSample: onlySamplePresent,
   };
+}
+
+/**
+ * Applies a JSON file pulled from Google Drive into the local tournament archive.
+ * If a previous revision of the same `driveFileId` already exists locally, that
+ * prior batch is replaced cleanly while preserving all other batches and skipping
+ * duplicates across other batches.
+ */
+export function applyDriveBatchRevision(
+  currentDb: StoredTournamentDatabase | null,
+  incomingDecks: UploadedTournamentDeck[],
+  options: {
+    fileName: string;
+    uploadDate?: string;
+    uploadedAt?: string;
+    driveProvenance: DriveBatchProvenance;
+  },
+): {
+  db: StoredTournamentDatabase;
+  batch: StoredTournamentBatch | null;
+  addedCount: number;
+  skippedDuplicates: number;
+  wasRevisionUpdate: boolean;
+} {
+  const existingBatches = currentDb?.batches ?? [];
+  const priorBatch = existingBatches.find(
+    (b) =>
+      b.driveFileId === options.driveProvenance.driveFileId ||
+      (!b.isDefaultSample &&
+        !b.driveFileId &&
+        b.fileName.toLowerCase() === options.fileName.toLowerCase()),
+  );
+
+  const dbWithoutPrior: StoredTournamentDatabase | null = priorBatch
+    ? {
+        version: 2,
+        batches: existingBatches.filter((b) => b.id !== priorBatch.id),
+      }
+    : currentDb;
+
+  const merged = mergeTournamentBatch(dbWithoutPrior, incomingDecks, {
+    fileName: options.fileName,
+    uploadDate: options.uploadDate,
+    uploadedAt: options.uploadedAt,
+    isDefaultSample: false,
+    driveProvenance: options.driveProvenance,
+  });
+
+  // If every deck in this Drive file already exists in another local batch,
+  // still update the existing matching batch's Drive stamp (or retain prior) so status becomes Applied.
+  if (merged.addedCount === 0 && priorBatch) {
+    const stampedPrior: StoredTournamentBatch = {
+      ...priorBatch,
+      fileName: options.fileName,
+      driveFileId: options.driveProvenance.driveFileId,
+      driveModifiedTime: options.driveProvenance.driveModifiedTime,
+      driveMd5Checksum: options.driveProvenance.driveMd5Checksum ?? null,
+    };
+    return {
+      db: {
+        version: 2,
+        batches: sortBatchesNewestFirst([
+          stampedPrior,
+          ...existingBatches.filter((b) => b.id !== priorBatch.id),
+        ]),
+      },
+      batch: stampedPrior,
+      addedCount: 0,
+      skippedDuplicates: merged.skippedDuplicates,
+      wasRevisionUpdate: true,
+    };
+  }
+
+  return {
+    db: merged.db,
+    batch: merged.batch,
+    addedCount: merged.addedCount,
+    skippedDuplicates: merged.skippedDuplicates,
+    wasRevisionUpdate: Boolean(priorBatch),
+  };
+}
+
+export function linkBatchToDriveFile(
+  db: StoredTournamentDatabase,
+  batchId: string,
+  driveProvenance: DriveBatchProvenance,
+  fileName?: string,
+): StoredTournamentDatabase {
+  return {
+    version: 2,
+    batches: db.batches.map((b) =>
+      b.id === batchId
+        ? {
+            ...b,
+            fileName: fileName ?? b.fileName,
+            driveFileId: driveProvenance.driveFileId,
+            driveModifiedTime: driveProvenance.driveModifiedTime,
+            driveMd5Checksum: driveProvenance.driveMd5Checksum ?? null,
+          }
+        : b,
+    ),
+  };
+}
+
+export function serializeBatchToTournamentJson(batch: StoredTournamentBatch): string {
+  const payload = batch.decks.map((d) => ({
+    url: d.url,
+    title: d.title,
+    format: d.formatTag,
+    region: d.region,
+    tournament: d.tournament,
+    placement: d.placement,
+    deckString:
+      d.deckString ||
+      d.cards.map((c) => `${c.quantity}x${normalizeCardCode(c.cardCode)}`).join(';') + ';',
+    cards: d.cards.map((c) => ({
+      code: normalizeCardCode(c.cardCode),
+      qty: c.quantity,
+      name: c.cardName,
+    })),
+  }));
+  return JSON.stringify(payload, null, 2);
 }
 
 export function updateBatchUploadDate(

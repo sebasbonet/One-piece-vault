@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
@@ -11,11 +12,19 @@ import {
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+const typedFirebaseConfig = firebaseConfig as typeof firebaseConfig & {
+  firestoreDatabaseId?: string;
+};
+
 export const NAMED_DATABASE_ID =
-  firebaseConfig.firestoreDatabaseId ||
+  typedFirebaseConfig.firestoreDatabaseId ||
   'ai-studio-android-grandlin-5f7abfac-4f7a-41ea-a929-43915deef6c1';
 
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+
+export const GOOGLE_DRIVE_SCOPES = [
+  'https://www.googleapis.com/auth/drive',
+] as const;
 
 const app = initializeApp(firebaseConfig);
 
@@ -23,8 +32,64 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, NAMED_DATABASE_ID);
 export const auth = getAuth(app);
 
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+function createGoogleProvider(loginHint?: string | null): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  for (const scope of GOOGLE_DRIVE_SCOPES) {
+    provider.addScope(scope);
+  }
+  const params: Record<string, string> = { prompt: 'select_account' };
+  if (loginHint) {
+    params.login_hint = loginHint;
+  }
+  provider.setCustomParameters(params);
+  return provider;
+}
+
+export const googleProvider = createGoogleProvider();
+
+// Strictly in-memory OAuth access token cache (never stored in localStorage/sessionStorage).
+let cachedDriveAccessToken: string | null = null;
+const driveTokenListeners = new Set<(token: string | null) => void>();
+
+function setCachedDriveAccessToken(token: string | null): void {
+  cachedDriveAccessToken = token;
+  for (const listener of driveTokenListeners) {
+    listener(cachedDriveAccessToken);
+  }
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (!user && cachedDriveAccessToken !== null) {
+    setCachedDriveAccessToken(null);
+  }
+});
+
+export function getDriveAccessToken(): string | null {
+  return cachedDriveAccessToken;
+}
+
+export function clearDriveAccessToken(): void {
+  setCachedDriveAccessToken(null);
+}
+
+export function subscribeDriveTokenChange(
+  listener: (token: string | null) => void,
+): () => void {
+  driveTokenListeners.add(listener);
+  return () => {
+    driveTokenListeners.delete(listener);
+  };
+}
+
+function captureAccessTokenFromResult(result: UserCredential | null): string | null {
+  if (!result) return null;
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  const token = credential?.accessToken ?? null;
+  if (token) {
+    setCachedDriveAccessToken(token);
+  }
+  return token;
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -105,7 +170,9 @@ export async function signInWithGoogle(
   }
 
   try {
-    return await signInWithPopup(auth, googleProvider);
+    const result = await signInWithPopup(auth, googleProvider);
+    captureAccessTokenFromResult(result);
+    return result;
   } catch (error: unknown) {
     const code =
       typeof error === 'object' && error !== null && 'code' in error
@@ -120,9 +187,25 @@ export async function signInWithGoogle(
   }
 }
 
+/**
+ * Acquires a fresh Google Drive OAuth access token in memory using the
+ * existing Firebase Auth instance (called from an explicit user click).
+ */
+export async function connectGoogleDrive(): Promise<string> {
+  const provider = createGoogleProvider(auth.currentUser?.email ?? null);
+  const result = await signInWithPopup(auth, provider);
+  const token = captureAccessTokenFromResult(result);
+  if (!token) {
+    throw new Error('Google Drive permission was not returned. Please try signing in again.');
+  }
+  return token;
+}
+
 export async function consumeRedirectSignIn(): Promise<UserCredential | null> {
   try {
-    return await getRedirectResult(auth);
+    const result = await getRedirectResult(auth);
+    captureAccessTokenFromResult(result);
+    return result;
   } catch (error) {
     console.error('Google redirect sign-in failed:', error);
     throw error;
@@ -130,5 +213,6 @@ export async function consumeRedirectSignIn(): Promise<UserCredential | null> {
 }
 
 export async function signOutUser(): Promise<void> {
+  setCachedDriveAccessToken(null);
   await firebaseSignOut(auth);
 }

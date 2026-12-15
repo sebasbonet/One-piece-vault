@@ -9,10 +9,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  CloudUpload,
   Copy,
   Database,
   ExternalLink,
   FileJson,
+  FolderSync,
   Layers,
   Loader2,
   MessageSquareText,
@@ -28,6 +30,7 @@ import { getOptcgFallbackImageUrl } from '../services/optcgService';
 import { normalizeCardCode } from '../utils/validators';
 import {
   aggregateTournamentDecks,
+  applyDriveBatchRevision,
   buildOwnedCardMetaLookup,
   clearTournamentDatabase,
   DEFAULT_TOURNAMENT_FILE_NAME,
@@ -36,6 +39,7 @@ import {
   formatDisplayDate,
   getDateDaysAgoString,
   getLocalTodayDateString,
+  linkBatchToDriveFile,
   loadTournamentDatabase,
   mergeTournamentBatch,
   parseTournamentJsonPayload,
@@ -43,11 +47,17 @@ import {
   saveTournamentDatabase,
   toTournamentMetaDeck,
   updateBatchUploadDate,
+  type DriveBatchProvenance,
   type LeaderArchetypeGroup,
   type StoredTournamentDatabase,
   type UploadedTournamentDeck,
 } from '../utils/tournamentJsonParser';
 import { CardArtwork } from './CardArtwork';
+import {
+  DriveRepoPanel,
+  type DriveApplyPayload,
+  type PendingLocalPushRequest,
+} from './DriveRepoPanel';
 
 interface TournamentsViewProps {
   ownedCards: VaultCard[];
@@ -81,14 +91,18 @@ export function TournamentsView({
   onQuickLookupCode,
 }: TournamentsViewProps) {
   const [database, setDatabase] = useState<StoredTournamentDatabase | null>(null);
+  const databaseRef = useRef<StoredTournamentDatabase | null>(null);
   const [loadingDefault, setLoadingDefault] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [uploadFeedback, setUploadFeedback] = useState<UploadFeedbackState | null>(null);
 
-  // Paste JSON, Upload History drawer & upload date state
+  // Paste JSON, Upload History drawer, Google Drive Repo panel & upload date state
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [uploadsOpen, setUploadsOpen] = useState(false);
+  const [driveRepoOpen, setDriveRepoOpen] = useState(false);
+  const [drivePendingCount, setDrivePendingCount] = useState<number | null>(null);
+  const [pendingLocalPush, setPendingLocalPush] = useState<PendingLocalPushRequest | null>(null);
   const [uploadDateInput, setUploadDateInput] = useState<string>(() =>
     getLocalTodayDateString(),
   );
@@ -152,6 +166,7 @@ export function TournamentsView({
         uploadedAt: new Date().toISOString(),
         isDefaultSample: true,
       });
+      databaseRef.current = merged.db;
       setDatabase(merged.db);
       setDatePreset('all');
       setSelectedBatchId('all');
@@ -175,6 +190,7 @@ export function TournamentsView({
         const savedDb = await loadTournamentDatabase();
         if (savedDb && savedDb.batches.length > 0) {
           if (mounted) {
+            databaseRef.current = savedDb;
             setDatabase(savedDb);
             setLoadingDefault(false);
           }
@@ -195,8 +211,48 @@ export function TournamentsView({
   }, []);
 
   const persistDatabase = (nextDb: StoredTournamentDatabase) => {
+    databaseRef.current = nextDb;
     setDatabase(nextDb);
     void saveTournamentDatabase(nextDb);
+  };
+
+  const handleApplyDriveFile = ({ file, decks, uploadDate }: DriveApplyPayload) => {
+    const applied = applyDriveBatchRevision(databaseRef.current, decks, {
+      fileName: file.name,
+      uploadDate,
+      uploadedAt: new Date().toISOString(),
+      driveProvenance: {
+        driveFileId: file.id,
+        driveModifiedTime: file.modifiedTime,
+        driveMd5Checksum: file.md5Checksum,
+      },
+    });
+    persistDatabase(applied.db);
+    return {
+      addedCount: applied.addedCount,
+      skippedDuplicates: applied.skippedDuplicates,
+      wasRevisionUpdate: applied.wasRevisionUpdate,
+    };
+  };
+
+  const handleLinkLocalBatchToDrive = (
+    batchId: string,
+    provenance: DriveBatchProvenance,
+    fileName: string,
+  ) => {
+    const current = databaseRef.current;
+    if (!current) return;
+    const nextDb = linkBatchToDriveFile(current, batchId, provenance, fileName);
+    persistDatabase(nextDb);
+  };
+
+  const handleDriveFeedback = (message: string) => {
+    setErrorText(null);
+    setUploadFeedback({
+      message,
+      batchId: null,
+      uploadDate: null,
+    });
   };
 
   const ingestJsonText = (
@@ -862,7 +918,7 @@ export function TournamentsView({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C81E2B] hover:bg-[#A81622] text-white text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
           >
             <Upload className="w-4 h-4" />
             <span>Upload JSON</span>
@@ -871,10 +927,32 @@ export function TournamentsView({
           <button
             type="button"
             onClick={() => {
+              setDriveRepoOpen((v) => !v);
+              setUploadsOpen(false);
+              setPasteOpen(false);
+            }}
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              driveRepoOpen
+                ? 'border-[#C81E2B] bg-rose-50/70 dark:bg-rose-950/30 text-[#C81E2B] dark:text-rose-300'
+                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <FolderSync className="w-4 h-4" />
+            <span className="tabular-nums">
+              {drivePendingCount && drivePendingCount > 0
+                ? `Drive Repo (${drivePendingCount})`
+                : 'Drive Repo'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setPasteOpen((v) => !v);
               setUploadsOpen(false);
+              setDriveRepoOpen(false);
             }}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold whitespace-nowrap"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
           >
             {pasteOpen ? 'Close Paste' : 'Paste JSON'}
           </button>
@@ -884,18 +962,33 @@ export function TournamentsView({
             onClick={() => {
               setUploadsOpen((v) => !v);
               setPasteOpen(false);
+              setDriveRepoOpen(false);
             }}
-            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               uploadsOpen
                 ? 'border-[#C81E2B] bg-rose-50/70 dark:bg-rose-950/30 text-[#C81E2B] dark:text-rose-300'
                 : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A29] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
             }`}
           >
             <FileJson className="w-4 h-4" />
-            <span>Uploads ({allBatches.length})</span>
+            <span className="tabular-nums">Uploads ({allBatches.length})</span>
           </button>
         </div>
       </div>
+
+      {/* Collapsible Google Drive Repository Panel */}
+      {driveRepoOpen && (
+        <DriveRepoPanel
+          localBatches={allBatches}
+          onApplyDriveFile={handleApplyDriveFile}
+          onLinkLocalBatchToDrive={handleLinkLocalBatchToDrive}
+          onReportFeedback={handleDriveFeedback}
+          onClose={() => setDriveRepoOpen(false)}
+          pendingLocalPush={pendingLocalPush}
+          onConsumePendingLocalPush={() => setPendingLocalPush(null)}
+          onPendingCountChange={setDrivePendingCount}
+        />
+      )}
 
       {/* Collapsible Uploads History & Upload Date Drawer */}
       {uploadsOpen && (
@@ -959,8 +1052,13 @@ export function TournamentsView({
                           {batch.fileName}
                         </span>
                         {batch.isDefaultSample && (
-                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
-                            Sample
+                          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            · Sample
+                          </span>
+                        )}
+                        {batch.driveFileId && (
+                          <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            · Google Drive
                           </span>
                         )}
                       </div>
@@ -973,6 +1071,21 @@ export function TournamentsView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {!batch.isDefaultSample && !batch.driveFileId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingLocalPush({ batch, nonce: Date.now() });
+                            setUploadsOpen(false);
+                            setDriveRepoOpen(true);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <CloudUpload className="w-3.5 h-3.5 text-[#C81E2B]" />
+                          <span>Push to Drive</span>
+                        </button>
+                      )}
+
                       <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200">
                         <Calendar className="w-3 h-3 text-slate-400" />
                         <input
